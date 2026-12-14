@@ -4,6 +4,8 @@ import { fmtPrice } from "../bosses/bossProfit.js";
 import { FAMILY_LABELS, mechanicPools } from "../farms/mechanics.js";
 import { formatPriceTimestamp } from "../pricing/priceTimeline.js";
 import { ITEM_LIMIT, SESSION_LIMIT, ledgerStore, readLedger, sessionStats, valueSession } from "./ledger.js";
+import { reprice } from "./analysis.js";
+import LedgerStats from "./LedgerStats.jsx";
 import "./ledger.css";
 
 const emptyDraft = { label: "", runs: "1", minutes: "", cost: "", items: [], empty: false };
@@ -56,7 +58,7 @@ export default function FarmLedger({ league, priceData, currency, rates, activit
   }
   function commit() {
     if (!result.ready || sessions.length >= SESSION_LIMIT) return;
-    const session = { ...result, label: draft.label.trim() || title, saved: Date.now(), snapshot: priceData?.generatedAt };
+    const session = { ...result, activity, divine: rates.divineExalted, label: draft.label.trim() || title, saved: Date.now(), snapshot: priceData?.generatedAt };
     save({ drafts: { ...book.drafts, [activity]: emptyDraft }, sessions: [session, ...book.sessions] });
     setRemoved(null);
     setQuery("");
@@ -116,6 +118,7 @@ export default function FarmLedger({ league, priceData, currency, rates, activit
         {sessions.length >= SESSION_LIMIT && <p>Remove a saved session to make room.</p>}
       </section>
     </div>
+    {sessions.length > 0 && <LedgerStats sessions={sessions} prices={prices} money={money} />}
     <section className="ledger-saved">
       <header><h3>Saved sessions · {sessions.length}</h3>
         <select aria-label="Sort sessions" value={sort} onChange={event => setSort(event.target.value)}>
@@ -125,12 +128,27 @@ export default function FarmLedger({ league, priceData, currency, rates, activit
       <p>Drafts and up to {SESSION_LIMIT} sessions stay in this browser for {league}. Saved values are fixed in Exalted. Conversions use current rates.</p>
       {removed && <button onClick={() => { save({ ...book, sessions: [...book.sessions, removed].sort((a,b) => b.saved - a.saved) }); setRemoved(null); }}>Undo removal</button>}
       {sessions.length > 0 && <p className="ledger-total">Combined net <b>{signed(totals.net)}</b> · Across all play time <b>{signed(totals.hourly)}/h</b></p>}
-      {sessions.map(row => <details key={row.saved}>
+      {sessions.map(row => {
+        const current = reprice(row, prices);
+        return <details key={row.saved}>
         <summary><strong>{row.label}</strong><span>{row.runs} {row.runs === 1 ? "run" : "runs"} · {row.minutes} min</span><span>{signed(row.perRun)}/run</span><b className={sign(row.hourly)}>{signed(row.hourly)}/h</b></summary>
-        <p>Saved {formatPriceTimestamp(row.saved)} · Market {formatPriceTimestamp(row.snapshot)} · Loot {money(row.gross)} · Cost {money(row.cost)} · Net {signed(row.net)}</p>
+        <p>{row.activity ? (BOSSES.find(b => "boss-"+b.id === row.activity)?.name || FAMILY_LABELS[row.activity.slice(5)] || "Custom") + " · " : "Earlier log · Select an activity above to link it · "}Saved {formatPriceTimestamp(row.saved)} · Market {formatPriceTimestamp(row.snapshot)} · Loot {money(row.gross)} · Cost {money(row.cost)} · Net {signed(row.net)}</p>
+        {!row.activity && activity !== "custom" && <button onClick={() =>
+          save({ ...book, sessions: book.sessions.map(s => s === row ? { ...s, activity } : s) })}>
+          Link earlier log to {title}</button>}
+        <p>Repriced net {signed(current?.net)} · Change {signed(current?.change)} · {signed(current?.hourly)}/h
+          {!current && " · A current quote is missing"}</p>
+        <div className="p2-plan plan-inputs">
+          <label>Actual total sales (ex)<input type="number" step="any" min="0" value={row.sold ?? ""} placeholder="Unrecorded"
+            onChange={event => {
+              const sold = event.target.value === "" ? null : Math.max(0,+event.target.value);
+              save({ ...book, sessions: book.sessions.map(s => s === row ? { ...s, sold } : s) });
+            }} /></label>
+          {Number.isFinite(row.sold) && <p>Realized net {signed(row.sold-row.cost)} · {signed(row.sold-row.gross)} vs estimate</p>}
+        </div>
         {row.lines.map(line => <p key={line.name}>{line.quantity} × {line.name} · {money(line.quantity * line.unit)}</p>)}
         <button onClick={() => { setRemoved(row); save({ ...book, sessions: book.sessions.filter(item => item !== row) }); }}>Remove session</button>
-      </details>)}
+      </details>; })}
     </section>
   </main>;
 }

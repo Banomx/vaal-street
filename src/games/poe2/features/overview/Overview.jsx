@@ -1,15 +1,16 @@
 import { useMemo } from "react";
-import { createJsonStore } from "../../../../shared/storage/jsonStore.js";
+import { candidates, finderStore, leagueBosses, rank } from "../finder/finder.js";
+import { opportunities, stale } from "../exchange/roundTrip.js";
+import { conversions } from "../conversions/recipes.js";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
 import { evaluateWatch, sanitizeWatchlist, watchlistStore } from "../watchlist/watchlist.js";
 import { ledgerStore, readLedger, sessionStats } from "../ledger/ledger.js";
-import { BOSSES } from "../bosses/bossData.js";
-import { computeBosses, fmtPrice, sanitizeSettings, summarizePriceCoverage } from "../bosses/bossProfit.js";
+import { fmtPrice, summarizePriceCoverage } from "../bosses/bossProfit.js";
 import SpotlightBoard from "../../../../shared/ui/SpotlightBoard.jsx";
 import { buildFarmHighlights } from "./overviewHighlights.js";
 import { assessExchangeMarket, buildExchangeOverview, buildExchangeRows, buildUnusualActivity, filterExchangeRowsByTurnover } from "../exchange/exchangeDesk.js";
 
-const bossSettings = createJsonStore({ game: "poe2", feature: "boss-profit", version: 1 });
+
 
 function sourceText(league, priceData, rateSummary) {
   if (!priceData) return "Loading PoE 2 market prices…";
@@ -21,18 +22,21 @@ export default function Overview({ league, priceData, exchange, history, exchang
   const divineExalted = priceData && priceData !== "missing" ? priceData.divineExalted || 0 : 0;
   const summary = useMemo(() => {
     if (!priceData || priceData === "missing") return null;
-    const settings = sanitizeSettings(bossSettings.load({}));
-    const overrides = Object.fromEntries(Object.entries(settings.priceOverrides || {})
-      .filter(([key]) => key.startsWith(`${league}:`))
-      .map(([key, value]) => [key.slice(league.length + 1), value]));
-    const rows = computeBosses(BOSSES, priceData.prices || {}, { ...settings, priceOverrides: overrides });
-    const ranked = rows.filter((row) => row.net != null && Number.isFinite(row.net))
+    const rows = leagueBosses(league, priceData.prices || {});
+    const choices = candidates(league,priceData.prices || {},rows);
+    const filters = finderStore(league).load({});
+    const bosses = rank(choices.filter(r => r.tab === "bosses"),{ budget:filters.budget ?? "" });
+    const logs = choices.filter(r => r.log && r.log.hourly > 0);
+    const steady = rank(choices, {mode:"steady",fallback:filters.fallback,budget:filters.budget ?? ""}).filter(r => r.hourly > 0);
+    const ranked = rows.filter(row => bosses.some(b => b.target === row.boss.id))
       .sort((a, b) => b.net - a.net);
     return {
-      best: ranked[0] || null,
+      logs, steady, budget:filters.budget,
+      increases: choices.filter(r => r.delta > 0).sort((a,b) => b.delta-a.delta),
+      efficient:ranked.filter(r => r.gross > 0 && r.entryCost > 0).sort((a,b)=>a.entryCost/a.gross-b.entryCost/b.gross),
       shortlist: ranked.slice(0, 3),
       coverage: summarizePriceCoverage(rows),
-      profile: settings.ttkProfiles.find((profile) => profile.id === settings.activeTtkProfileId) || null,
+
     };
   }, [league, priceData]);
 
@@ -50,14 +54,40 @@ export default function Overview({ league, priceData, exchange, history, exchang
   const targets = useMemo(() => sanitizeWatchlist(watchlistStore(league).load([]))
     .filter(entry => evaluateWatch(entry, priceData).reached), [league, priceData]);
   const sessions = useMemo(() => readLedger(ledgerStore(league).load()).sessions, [league]);
+  const trips = useMemo(() => opportunities(exchangeRows).filter(t => t.net > 0), [exchangeRows]);
+  const recipes = conversions(markets,1,.01).filter(r => r.net > 0);
+  const personal = (id,title,unit,rows,metric) => ({
+    id, title, ranking:title + " · top 3", unit, action:"Compare strategies", open:() => onOpenTab("finder"),
+    rows:rows.slice(0,3).map(row => ({ id:row.id,title:row.title,value:price(metric(row))+"/h",tone:"gain",
+      evidence:row.source + " · " + unit, open:() => onOpenTab(row.tab,row.target) })),
+  });
   const categories = [
+    personal("personal","Your best strategies","Repriced loot less recorded costs",summary?.logs || [],r=>r.log.hourly),
+    personal("consistent","Consistent income","Trimmed net · ≤25% losses",summary?.steady || [],r=>r.hourly),
+    personal("improved","Profit increases","Hourly gain vs saved quotes",summary?.increases || [],r=>r.delta),
     {
-      id: "boss", title: "Boss profit", ranking: "Top 3 by estimated net per kill", unit: "Estimated net per kill", action: "Inspect the encounter",
+      id: "boss", title: summary?.budget ? "Bosses in budget" : "Boss profit", ranking: "Top 3 by estimated net per kill", unit: "Estimated net per kill", action: "Inspect the encounter",
       emptyNote: "No boss has enough entry pricing for a ranked estimate.", open: () => onOpenTab("bosses"),
       rows: (summary?.shortlist || []).map((row) => ({ id: row.boss.id, title: row.boss.name, value: price(row.net), tone: tone(row.net),
-        unit: "Estimated drop value after entry cost", evidence: `${summary.profile?.name || "No custom timing"} · review drop assumptions in Boss profit.`,
-        warning: row.missing?.length ? "Incomplete drop pricing" : null,
+        unit: "Estimated drop value after entry cost", evidence: `${row.estimatedCount ? "Estimated rates" : "Sample rates"} · ${summary.budget ? summary.budget + " ex entry budget" : "Review batch risk in Boss profit"}`,
+        warning: row.allLines.some(line => line.manualRate) ? "Custom drop rates" : null,
         open: () => onOpenTab("bosses", row.boss.id) })),
+    },
+    {
+      id:"routes",title:"Exchange opportunities",unit:"Estimated net per batch",ranking:"Top 3 by modeled net",action:"Check route & gold",
+      open:()=>onOpenTab("exchange"),rows:trips.slice(0,3).map(t=>({id:t.itemId,title:t.name,value:price(t.net),tone:"gain",
+        evidence:"1,000 ex budget · 1% slippage per leg · before gold",warning:stale(exchange?.marketHour) ? "Historical" : "Verify fills",
+        open:()=>onOpenTab("exchange",{itemId:t.itemId})})),
+    },
+    {
+      id:"recipes",title:"Conversion profit",unit:"Estimated net per output",ranking:"Top 3 after 1% slippage each side",action:"Check recipes",
+      open:()=>onOpenTab("conversions"),rows:recipes.slice(0,3).map(r=>({id:r.input,title:r.output,value:price(r.net),tone:"gain",
+        evidence:r.qty+" × "+r.input+" · 1% slippage per side",warning:!r.qualified ? "Volume unverified" : stale(r.hour) ? "Historical" : null})),
+    },
+    {
+      id:"entry",title:"Lowest relative entry",unit:"Entry as a share of expected loot",ranking:"Lowest 3 cost / gross EV ratios",action:"Review boss costs",
+      open:()=>onOpenTab("bosses"),rows:(summary?.efficient || []).slice(0,3).map(r=>({id:r.boss.id,title:r.boss.name,value:number(100*r.entryCost/r.gross)+"%",
+        evidence:price(r.entryCost)+" entry · "+price(r.gross)+" average loot", warning:r.estimatedCount ? "Estimated rates" : null,open:()=>onOpenTab("bosses",r.boss.id)})),
     },
     {
       id: "activity", title: "Unusual activity", ranking: "Top 3 by volume / preceding-hour median", unit: "Completed units vs usual volume", action: "Inspect market history",
@@ -108,12 +138,13 @@ export default function Overview({ league, priceData, exchange, history, exchang
           open: () => onOpenTab("prices", { name }) }] : [];
       }),
     },
-  ];
+  ].filter(category => category.rows.length || ["boss","activity","pressure","references"].includes(category.id));
   return <main className="market-overview p2ov-main">
     <div className="overview-heading p2ov-head"><div className="p2ov-kicker">Path of Exile 2 · market desk</div>
       <h2>Market overview</h2><p>Track farming costs, boss returns and completed trades in {league}.</p></div>
     <div className="overview-provenance"><SourceStrip>{sourceText(league, priceData, rateSummary)}</SourceStrip></div>
     <div className="p2-tab-actions">
+      <button className="p2-action" onClick={() => onOpenTab("finder")}>Compare profit per hour →</button>
       <button className="p2-action" onClick={() => onOpenTab("ledger")}>{sessions.length
         ? `Farm ledger · ${sessions.length} saved · ${price(sessionStats(sessions).hourly)}/h overall →` : "Track your own farm profit →"}</button>
       {targets.length > 0 && <strong>{targets.length} watchlist {targets.length === 1 ? "target" : "targets"} met</strong>}

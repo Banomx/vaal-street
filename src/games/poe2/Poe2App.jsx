@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import GameSwitcher from "../../shared/ui/GameSwitcher.jsx";
 import { AppHeader, AppTabs, SourceStrip, LoadingPanel } from "../../shared/ui/AppShell.jsx";
 import SnapshotNotice from "../../shared/ui/SnapshotNotice.jsx";
+import ProfitFinder from "./features/finder/ProfitFinder.jsx";
+import Conversions from "./features/conversions/Conversions.jsx";
+import "./features/finder/profit.css";
 import FarmLedger from "./features/ledger/FarmLedger.jsx";
 import BossProfit from "./features/bosses/BossProfit.jsx";
 import Overview from "./features/overview/Overview.jsx";
@@ -184,9 +187,11 @@ export default function Poe2App({ activeGame, onGameChange }) {
       </AppHeader>
       <AppTabs className="p2-tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>Overview</button>
+        <button data-short="P/h" className={tab === "finder" ? "on" : ""} onClick={() => openTab("finder")}>Profit finder</button>
         <button className={tab === "farms" ? "on" : ""} onClick={() => setTab("farms")}>Popular farms</button>
         <button className={tab === "ledger" ? "on" : ""} onClick={() => setTab("ledger")}>Farm ledger</button>
         <button className={tab === "bosses" ? "on" : ""} onClick={() => setTab("bosses")}>Boss profit</button>
+        <button className={tab === "conversions" ? "on" : ""} onClick={() => openTab("conversions")}>Conversion profit</button>
         <button className={tab === "exchange" ? "on" : ""} onClick={() => setTab("exchange")}>Exchange</button>
         <button className={tab === "prices" ? "on" : ""} onClick={() => setTab("prices")}>Price tracker</button>
         <button className={tab === "activity" ? "on" : ""} onClick={() => setTab("activity")}>Unusual activity</button>
@@ -206,6 +211,8 @@ export default function Poe2App({ activeGame, onGameChange }) {
       {prices !== null && <>
       {tab === "overview" && <Overview league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={priceHistory} exchangeHistory={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary}
         onOpenTab={openTab} />}
+      {tab === "finder" && <ProfitFinder key={league} league={league} priceData={prices} currency={currency} rates={rates} onOpenTab={openTab} />}
+      {tab === "conversions" && <Conversions key={league} league={league} priceData={prices} exchange={exchangeMarkets} onOpenTab={openTab} />}
       {tab === "ledger" && <FarmLedger key={league} league={league} priceData={prices} currency={currency} rates={rates}
         activity={activity} onActivity={setActivity} onPrice={openPrice} />}
       {tab === "farms" && <PopularFarms onLedger={id => openTab("ledger", "farm-" + id)} onPrice={openPrice} initialFamily={farmTarget} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency}

@@ -1,3 +1,4 @@
+import BossRisk from "./BossRisk.jsx";
 import DryStreakCalculator from "../../../../shared/ui/DryStreakCalculator.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
@@ -7,7 +8,7 @@ import { computeBosses, fmtPrice, sanitizeSettings, summarizePriceCoverage } fro
 
 const settingsStore = createJsonStore({ game: "poe2", feature: "boss-profit", version: 1 });
 
-function RateInput({ value, onCommit }) {
+function RateInput({ value, onCommit, max }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState((value * 100).toFixed(value * 100 < 1 ? 2 : 1));
   useEffect(() => setDraft((value * 100).toFixed(value * 100 < 1 ? 2 : 1)), [value]);
@@ -20,17 +21,17 @@ function RateInput({ value, onCommit }) {
   }
   return (
     <span className="p2-rate-input">
-      <input autoFocus type="number" min="0" max="1000" step="0.1" value={draft}
+      <input autoFocus type="number" min="0" max={max} step="0.1" value={draft}
         aria-label="Drop rate percent"
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           const n = Number(draft);
-          if (!Number.isFinite(n) || n < 0) {
+          if (!draft.trim() || !Number.isFinite(n) || n < 0) {
             setDraft((value * 100).toFixed(value * 100 < 1 ? 2 : 1));
             setEditing(false);
             return;
           }
-          onCommit(n / 100);
+          onCommit(Math.min(n,max) / 100);
           setEditing(false);
         }}
         onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") setEditing(false); }} />
@@ -137,10 +138,10 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
   const leaguePriceOverrides = useMemo(() => Object.fromEntries(Object.entries(settings.priceOverrides || {})
     .filter(([key]) => key.startsWith(`${league}:`))
     .map(([key, value]) => [key.slice(league.length + 1), value])), [league, settings.priceOverrides]);
-  const rows = useMemo(() => computeBosses(BOSSES, priceMap, { ...settings, priceOverrides: leaguePriceOverrides }), [priceMap, settings, leaguePriceOverrides]);
+  const rows = useMemo(() => computeBosses(BOSSES, priceMap, { ...settings, league, priceOverrides: leaguePriceOverrides }), [priceMap, settings, leaguePriceOverrides, league]);
   const activeProfile = settings.ttkProfiles.find((profile) => profile.id === settings.activeTtkProfileId) || null;
   const priceCoverage = useMemo(() => summarizePriceCoverage(rows), [rows]);
-  const overrideCount = Object.keys(settings.rateOverrides).length + Object.keys(settings.priceOverrides).length;
+  const overrideCount = Object.keys(settings.access).length + Object.keys(settings.rateOverrides).length + Object.keys(settings.priceOverrides).length;
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -174,6 +175,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
   });
   const clearOverrides = () => setSettings((current) => sanitizeSettings({
     ...current,
+    access: {},
     rateOverrides: {},
     priceOverrides: {},
   }));
@@ -216,7 +218,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
       <section className="p2-override-bar">
         <span>{overrideCount ? `${overrideCount} manual override${overrideCount === 1 ? "" : "s"} active` : "Using market prices and source rates"}</span>
         <button onClick={clearOverrides} disabled={!overrideCount}
-          title="Reset every manually edited drop rate and item price. Saved TTK profiles are kept.">Reset overrides</button>
+          title="Reset all manual rates, entry costs and item prices across leagues. Saved TTK profiles are kept.">Reset overrides</button>
       </section>
 
       {priceData !== null && <section className={`p2-price-coverage ${priceCoverage.missing.length ? "warning" : "complete"}`}>
@@ -298,7 +300,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
                     <span className="p2-boss-rank-name"><i />{row.boss.name}</span>
                     <span className="p2-boss-rank-meta">
                       <GroupTags boss={row.boss} />
-                      <span>{row.ttkSeconds ? `${fmtTime(row.ttkSeconds)}/run` : "EV/kill"}{` · ${row.pricedCount}/${row.allLines.length} priced`}</span>
+                      <span>{row.ttkSeconds ? `${fmtTime(row.runSeconds)}/run` : "EV/kill"}{` · ${row.pricedCount}/${row.allLines.length} priced`}</span>
                     </span>
                     <span className="p2-boss-meter"><i className={(metric ?? 0) >= 0 ? "up" : "down"} style={{ width: `${meterWidth}%` }} /></span>
                   </span>
@@ -313,7 +315,9 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
         </aside>
 
         <div className="p2-boss-main">
-          {selected && <BossDetail onLedger={onLedger} row={selected} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} activeProfile={activeProfile}
+          {selected && <BossDetail key={league + selected.boss.id} onAccess={(id, value) => setSettings(current => sanitizeSettings({
+            ...current, access: { ...current.access, [league + ":" + id]: value },
+          }))} onOverhead={(id, value) => updateProfile(p => ({ ...p, overheads: { ...p.overheads, [id]: value } }))} onLedger={onLedger} row={selected} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} activeProfile={activeProfile}
             onTtk={setTtk} onRate={setRate} onPrice={setPrice} />}
         </div>
       </section>
@@ -321,7 +325,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
   );
 }
 
-function BossDetail({ onLedger, row, currency, divineExalted, chaosExalted, activeProfile, onTtk, onRate, onPrice }) {
+function BossDetail({ onAccess, onOverhead, onLedger, row, currency, divineExalted, chaosExalted, activeProfile, onTtk, onRate, onPrice }) {
   const { boss } = row;
   return (
     <section className="p2-boss-detail">
@@ -330,10 +334,10 @@ function BossDetail({ onLedger, row, currency, divineExalted, chaosExalted, acti
         <a href={boss.sourceUrl} target="_blank" rel="noreferrer">Open drop source ↗</a>
       </header>
       <div className="p2-ev-cards">
-        <div><small>ENTRY COST</small><strong>{row.entryLines.length ? row.entryUnknown ? "incomplete" : <Money value={row.entryCost} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} /> : "not charged"}</strong><p>{boss.entryNote || (row.entryLines.length ? "tradeable encounter items" : "no fixed entry item")}</p></div>
+        <div><small>ENTRY COST</small><strong>{row.entryUnknown ? "set cost" : <Money value={row.entryCost} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />}</strong><p>{row.manualEntry ? "Manual total" : boss.entryNote || (row.entryLines.length ? "tradeable encounter items" : "no fixed entry item")}</p></div>
         <div><small>GROSS EV / KILL</small><strong><Money value={row.gross} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} /></strong><p>{row.allLines.length ? "priced drops before entry" : "Drop table not yet available"}</p></div>
         <div><small>NET EV / KILL</small><strong><Money value={row.net} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed /></strong><p>{row.net == null ? row.allLines.length ? "waiting for every entry price" : "Drop table not yet available" : "gross EV minus entry"}</p></div>
-        <div><small>PROFIT / HOUR</small><strong>{row.ttkSeconds ? <Money value={row.profitPerHour} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed /> : "set TTK"}</strong><p>{row.ttkSeconds ? `${fmtTime(row.ttkSeconds)} per kill in the active profile` : "no default timing assumption"}</p></div>
+        <div><small>PROFIT / HOUR</small><strong>{row.ttkSeconds ? <Money value={row.profitPerHour} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed /> : "set TTK"}</strong><p>{row.ttkSeconds ? `${fmtTime(row.runSeconds)} incl. setup` : "no default timing assumption"}</p></div>
       </div>
 
       <div className="p2-tab-actions">
@@ -343,10 +347,12 @@ function BossDetail({ onLedger, row, currency, divineExalted, chaosExalted, acti
       <div className="p2-detail-timing">
         {activeProfile ? <>
           <label>Kill time <TimeInput value={row.ttkSeconds} onCommit={(seconds) => onTtk(boss.id, seconds)} /></label>
-          <span>{row.ttkSeconds ? `${fmtTime(row.ttkSeconds)} per run · ${(3600 / row.ttkSeconds).toFixed(1)} kills/hr` : `Add a time to ${activeProfile.name} to calculate profit/hour.`}</span>
+          <label>Setup & downtime <TimeInput value={row.overhead} onCommit={seconds => onOverhead(boss.id, seconds)} /></label>
+          <span>{row.ttkSeconds ? `${fmtTime(row.runSeconds)} per run · ${(3600 / row.runSeconds).toFixed(1)} kills/hr` : `Add a time to ${activeProfile.name} to calculate profit/hour.`}</span>
         </> : <span>Select or create a custom TTK profile above to add a kill time. No default time is assumed.</span>}
       </div>
 
+      <BossRisk row={row} onAccess={onAccess} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />
       {!!row.entryLines.length && <div className="p2-entry-lines"><strong>Encounter entry</strong>{row.entryLines.map((line) => (
         <span key={line.item}>{line.qty}× {line.item}
           <PriceEditor line={line} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} onCommit={(value) => onPrice(line.item, value)} />
@@ -359,7 +365,7 @@ function BossDetail({ onLedger, row, currency, divineExalted, chaosExalted, acti
         <span>Megalomaniac uses poe.ninja&apos;s normal market quote as a conservative floor. Strong notable combinations can sell for many Divines, so the displayed EV is likely below the true long-run value.</span>
       </div>}
 
-      <DryStreakCalculator key={boss.id} targets={row.allLines.filter(line => line.quantity > 0 && line.chance >= 0 && line.chance <= 1).map(line => ({ id: line.key, label: line.item, chance: line.chance }))} entryCost={row.entryUnknown || !row.entryLines.length ? null : row.entryCost} costUnit="Exalted" formatMoney={value => fmtPrice(value, currency, divineExalted, chaosExalted)} />
+      <DryStreakCalculator key={boss.id} targets={row.allLines.filter(line => line.quantity > 0 && line.chance >= 0 && line.chance <= 1).map(line => ({ id: line.key, label: line.item, chance: line.chance }))} entryCost={row.entryUnknown ? null : row.entryCost} costUnit="Exalted" formatMoney={value => fmtPrice(value, currency, divineExalted, chaosExalted)} />
 
       <div className="p2-drop-grid">{row.groups.map((group) => (
         <section className="p2-drop-group" key={group.id}>
@@ -377,7 +383,7 @@ function BossDetail({ onLedger, row, currency, divineExalted, chaosExalted, acti
                 </td>
                 <td className="right">{group.kind === "fixed"
                   ? `${line.quantity.toFixed(line.quantity % 1 ? 1 : 0)}×`
-                  : <RateInput value={line.rawRate} onCommit={(value) => onRate(line.key, value)} />}</td>
+                  : <RateInput max={group.kind === "independent" ? 100 : 1000} value={line.rawRate} onCommit={(value) => onRate(line.key, value)} />}</td>
                 <td className="right"><PriceEditor line={line} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} onCommit={(value) => onPrice(line.item, value)} /></td>
                 <td className="right"><Money value={line.value} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} /></td>
               </tr>

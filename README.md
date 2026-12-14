@@ -226,7 +226,9 @@ PoE 2 has its own Boss profit tab and calculation layer under
 `src/games/poe2/features/bosses/`. It reports gross and net EV per kill with no
 built-in timing assumptions. Users can create named TTK profiles, enter seconds
 or `m:ss` per encounter, and get profit/hour only where their selected profile
-has a time. Supplied wiki percentages are fixed. Rates inferred from
+has a time. Include setup and downtime separately. Set full entry cost if
+access has no price. Bankroll & risk shows simulated batch outcomes and the
+effect of removing the main rare drop. Supplied wiki percentages are fixed. Rates inferred from
 rarity wording, `?`, bounds, or unsampled Anomaly pools are orange, labelled
 **needs review**, editable in the table, and stored only as small game-scoped
 browser settings. Current prices for the active challenge league and Standard
@@ -249,9 +251,17 @@ The client also suppresses that legacy series immediately, before the next
 scheduled snapshot persists the migration marker.
 Use **Farm ledger** from Popular farms or Boss profit to log your own runs.
 Enter total minutes and total cost in Exalted, then add drops and quantities
-or mark a session with no loot. Compare saved estimates per run or per hour.
-Drafts and up to 30 sessions per league stay in this browser. Overview shows
-the combined hourly result and watchlist targets met in the loaded snapshot.
+or mark a session with no loot. Reuse a name to compare strategies, reprice
+drops and enter actual sale proceeds. Drafts and up to 30 sessions per league
+stay in this browser. Popular farms can reuse logged yields with new map costs.
+
+**Profit finder** ranks logs, map plans and priced bosses by your pace and
+budget. Supply a full-run time for bosses without a profile. Overview rotates
+the available shortlists alongside market activity and watchlist targets.
+
+**Conversion profit** compares stacks and reforge recipes. Open the **Exchange**
+round-trip calculator to adjust investment and slippage and inspect historical
+net and estimated gold. Confirm actual orders in game before trading.
 
 `price-history.json` stores aligned hourly Exalted price series and the matching
 Divine rate. The Price tracker derives groups from the stable metadata, so newly

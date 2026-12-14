@@ -51,14 +51,15 @@ export function effectiveRate(boss, group, line, rateOverrides = {}) {
   return Math.max(0, Number.isFinite(override) ? override : finite(line.rate));
 }
 
-export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = null } = {}) {
+export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = null, overhead = 0, access = null } = {}) {
   const entryLines = (boss.entry || []).map((line) => {
     const price = resolve(line);
     const qty = Math.max(0, finite(line.qty, 1));
     return { ...line, qty, price, value: price.exalted * qty };
   });
-  const entryUnknown = entryLines.some((line) => line.qty > 0 && !line.price.found);
-  const entryCost = entryLines.reduce((sum, line) => sum + line.value, 0);
+  const manualEntry = Number.isFinite(access) && access >= 0;
+  const entryUnknown = !manualEntry && (!entryLines.length || entryLines.some((line) => line.qty > 0 && !line.price.found));
+  const entryCost = manualEntry ? access : entryLines.reduce((sum, line) => sum + line.value, 0);
 
   const groups = (boss.groups || []).map((group) => {
     const rawRates = group.drops.map((line) => effectiveRate(boss, group, line, rateOverrides));
@@ -66,10 +67,11 @@ export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = nu
     const lines = group.drops.map((line, index) => {
       const rawRate = rawRates[index];
       const chance = group.kind === "pool" ? (rateTotal > 0 ? rawRate / rateTotal : 0)
-        : group.kind === "fixed" ? 1 : rawRate;
+        : group.kind === "fixed" ? 1 : Math.min(1, rawRate);
       const quantity = group.kind === "fixed" ? rawRate : chance;
       const price = resolve(line);
       return {
+        manualRate: Number.isFinite(rateOverrides[bossDropKey(boss.id, group.id, line)]),
         ...line,
         key: bossDropKey(boss.id, group.id, line),
         rawRate,
@@ -95,8 +97,9 @@ export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = nu
   const gross = allLines.length ? groups.reduce((sum, group) => sum + group.subtotal, 0) : null;
   const net = entryUnknown || gross == null ? null : gross - entryCost;
   const ttk = finite(ttkSeconds) > 0 ? finite(ttkSeconds) : null;
+  const runSeconds = ttk ? ttk + overhead : null;
   return {
-    boss,
+    boss, manualEntry, overhead, runSeconds,
     groups,
     allLines,
     entryLines,
@@ -105,7 +108,7 @@ export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = nu
     gross,
     net,
     ttkSeconds: ttk,
-    profitPerHour: net != null && ttk ? net * 3600 / ttk : null,
+    profitPerHour: net != null && runSeconds ? net * 3600 / runSeconds : null,
     missing,
     estimatedCount: allLines.filter((line) => line.basis === "estimate").length,
     pricedCount: allLines.length - missing.length,
@@ -118,6 +121,8 @@ export function computeBosses(bosses, priceMap, settings = {}) {
   return bosses.map((boss) => computeBoss(boss, resolve, {
     ...settings,
     ttkSeconds: profile?.times?.[boss.id],
+    overhead: profile?.overheads?.[boss.id] || 0,
+    access: settings.access?.[settings.league + ":" + boss.id],
   }));
 }
 
@@ -173,13 +178,15 @@ export function sanitizeSettings(input = {}) {
     return {
       id: String(profile?.id || `profile-${index + 1}`).slice(0, 80),
       name: String(profile?.name || `TTK profile ${index + 1}`).trim().slice(0, 60) || `TTK profile ${index + 1}`,
-      times,
+      times, overheads: cleanMap(profile.overheads, { max: 86400 }),
     };
   }).filter((profile, index, all) => all.findIndex((candidate) => candidate.id === profile.id) === index);
   const activeTtkProfileId = ttkProfiles.some((profile) => profile.id === input.activeTtkProfileId)
     ? input.activeTtkProfileId : null;
   return {
-    rateOverrides: cleanMap(input.rateOverrides, { max: 10 }),
+    access: Object.fromEntries(Object.entries(input.access || {}).filter(([,n]) => Number.isFinite(n) && n >= 0)),
+    rateOverrides: Object.fromEntries(Object.entries(input.rateOverrides || {})
+      .filter(([,n]) => Number.isFinite(n) && n >= 0).map(([key,n]) => [key,Math.min(10,n)])),
     priceOverrides: cleanMap(input.priceOverrides, { max: 1e9 }),
     ttkProfiles,
     activeTtkProfileId,
@@ -218,6 +225,6 @@ export function fmtPrice(exalted, currency, divineExalted, chaosExalted = 0) {
     if (Math.abs(chaos) >= 10) return `${chaos.toFixed(1)} chaos`;
     return `${chaos.toFixed(2)} chaos`;
   }
-  const useDivine = currency === "divine" || (currency === "smart" && rate > 0 && Math.abs(exalted) >= rate * .5);
+  const useDivine = rate > 0 && (currency === "divine" || (currency === "smart" && Math.abs(exalted) >= rate * .5));
   return useDivine && rate > 0 ? fmtDivine(exalted / rate) : fmtExalted(exalted);
 }

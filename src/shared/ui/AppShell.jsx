@@ -46,7 +46,7 @@ export function AppTabs({ className = "", label = "Views", children }) {
       </label>
       {buttons.map((button, index) => {
         const name = button.props["aria-label"] || buttonText(button.props.children);
-        const initials = name.trim().split(/\s+/).map((word) => word[0]).join("").toUpperCase();
+        const initials = button.props["data-short"] || name.trim().split(/\s+/).map((word) => word[0]).join("").toUpperCase();
         return cloneElement(button, {
           "aria-current": index === selected ? "page" : undefined,
           "aria-label": name,

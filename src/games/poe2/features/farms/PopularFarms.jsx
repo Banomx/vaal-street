@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import MapPlan from "./MapPlan.jsx";
+import { ledgerStore, readLedger } from "../ledger/ledger.js";
+import { strategies } from "../ledger/analysis.js";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
 import { fmtPrice } from "../bosses/bossProfit.js";
 import { buildTabletFamilies, sortTabletRows, tabletFamilyTimeline } from "./tabletFarms.js";
@@ -184,6 +187,7 @@ function UniqueTabletTile({ name, entry, baselineValue, currency, divineExalted,
 
 export default function PopularFarms({ onLedger, onPrice, initialFamily, league, priceData, history, currency, chaosExalted, divineExalted, rateSummary }) {
   const markets = priceData && priceData !== "missing" ? priceData.prices || {} : {};
+  const logs = useMemo(() => strategies(readLedger(ledgerStore(league).load()).sessions, markets), [league, markets]);
   const families = useMemo(() => buildTabletFamilies(markets), [markets]);
   const pools = useMemo(() => mechanicPools(markets), [markets]);
   const coverage = useMemo(() => curatedCoverage(markets), [markets]);
@@ -358,6 +362,8 @@ export default function PopularFarms({ onLedger, onPrice, initialFamily, league,
               <small>{row.flow > 0 ? "Observed hourly turnover · not your yield" : "No unit-volume evidence"}</small>
             </div>
           </section>
+          <MapPlan key={league + row.id} row={row} league={league} onLedger={onLedger}
+            groups={logs.filter(s => s.activity === "farm-" + row.id)} money={n => fmtPrice(n, currency, divineExalted, chaosExalted)} />
           <div className="p2pf-badges">
             {row.entry.item
               ? <>

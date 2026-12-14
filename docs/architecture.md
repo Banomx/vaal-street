@@ -307,7 +307,10 @@ src/
       shared/                  reusable PoE 2-only UI such as the market browser
       features/overview/       PoE 2 landing briefing and feature registry
       features/bosses/         PoE 2 boss UI, EV model and curated rates
-      features/farms/          tablet entry cost against mechanic return indices
+      features/farms/          tablet indices and per-map cost plans
+      features/ledger/         saved sessions, strategy totals and loot repricing
+      features/finder/         cross-feature ranking and profit charts
+      features/conversions/    stack and reforge recipes
       features/exchange/       completed-pair analysis and Currency Exchange UI
       features/pricing/        PoE 2 market timeline UI and selectors
       features/watchlist/      league-scoped saved items and snapshot targets
@@ -320,7 +323,10 @@ PoE 1 league rule or item shape from silently changing PoE 2.
 The shared contract tests enforce relative-import boundaries between games and
 prevent shared application code from importing either game.
 
-The PoE 2 Overview ranks boss net, unusual volume, absolute 24h exchange
+The PoE 2 Overview reuses Profit finder for fully costed bosses within the
+saved entry budget, relative entry costs, steady hourly results, personal
+returns and increases since recording. It shows positive conversions and
+exchange estimates when available. It also tracks unusual volume, absolute 24h exchange
 movement, output/entry relative farming movement, mechanic traded value and
 exchange turnover. Currency references are explicitly unranked. It reuses the
 native boss, exchange and farming models; `overview/overviewHighlights.js`
@@ -343,6 +349,25 @@ the snapshot time. Display conversions use the currently loaded rates.
 `ledger.<encoded league>` in the PoE 2 JSON store holds a draft per activity
 and up to 30 completed sessions, each with at most 60 distinct loot items.
 Farm and boss shortcuts select an activity without assuming any drops or cost.
+Activity and session name identify a strategy. New logs freeze the Divine rate
+for the historical chart. Older logs remain comparable at current prices but
+have no historical Divine point or inferred activity. Repricing preserves costs
+and requires every loot quote. Trimmed net removes one highest-priced unit
+per session. Sold net requires actual gross receipts for every grouped log.
+
+Profit finder combines repriced strategies, map plans and fully priced boss
+models. League keys `finder.<encoded league>` and `map-costs.<encoded league>`
+hold filters and inputs. Planned costs replace recorded costs. Divide total
+tablet cost by covered maps, then add waystone and extra cost per map. A blank
+tablet price uses the Normal floor. Manual yield and pace are optional when
+the player selects a ledger strategy.
+
+The finder divides run time by the speed multiplier and limits whole runs by
+both playtime and upfront budget. Steady mode requires at most 25% losses and
+ranks trimmed hourly net. Jackpot mode sorts by the removed contribution per
+hour. Boss loss estimates use 4,000 simulated single kills. Ledger loss rates
+count negative repriced sessions and need three logs. Manual plans have no
+observed risk. A user-entered fallback time applies only to untimed bosses.
 
 PoE 1 feature folders are `bosses`, `delve`, `gems`, `mechanics`, `overview`, `pricing`, and
 `strategies`. A feature keeps its React view, pure calculation layer, and
@@ -444,9 +469,32 @@ price proxy in the curated line: Depleted Mana Rune uses the exchange quote for
 Runeseeker's Call. Megalomaniac's two- and three-notable variants deliberately
 use poe.ninja's normal item quote as a conservative floor and carry a Gamble
 warning because valuable notable combinations can sell far above that floor.
-Custom PoE 2 TTK profiles have no built-in/default profile;
-profit/hour exists only for boss ids with a user-entered time. Rate edits,
-league-scoped manual prices, and TTK profiles use the game-scoped browser store.
+PoE 2 Boss profit divides net by custom kill time plus optional preparation
+and downtime. Missing entry items require a league-specific full-cost input,
+including an explicit zero for free access. A full cost replaces all entry
+lines. Prices and full costs are league-scoped. Profiles and rate edits are
+game-scoped. Missing drop prices suppress simulations and finder rankings.
+
+`bosses/risk.js` uses a seeded sequence for 6,000 batches at each of 10, 20,
+25, 50 and 100 kills. Pools draw one result, extras roll independently and
+fractional fixed quantities roll the fractional copy. Batch profit assumes
+successful independent kills, fixed prices and no incidental loot. Mean net
+is analytical. The jackpot-free estimate removes the largest expected
+contributor with a positive chance up to 10%.
+
+`conversions/recipes.js` covers [reforges](https://poe2db.tw/us/Reforging_Bench),
+[shards](https://www.poe2wiki.net/wiki/Currency_Item) and
+[splinters](https://www.poe2wiki.net/wiki/Splinter). Recheck ratios and the
+Genesis Tree step on league changes. Each recipe requires both quotes. The
+volume filter caps size at 10% of matched hourly units on both sides.
+
+`exchange/roundTrip.js` compares Exalted, Chaos and Divine routes with at
+least 1,000 ex turnover, 10 units and a high/low ratio up to two. The model
+limits participation to 10%, applies slippage on each conversion and rounds
+payments up and receipts down. Missing or disqualified hours break the chart.
+The [gold table](https://poe2db.tw/us/Currency_Exchange) estimates requested
+units separately from Exalted profit. Unknown fees suppress the gold total.
+All calculations run against existing snapshots in the browser.
 
 The PoE 2 Popular farms view pairs what a league mechanic costs to enter with
 what its markets return. It consumes `PrecursorTablets` and `UniqueTablets` for

@@ -293,6 +293,7 @@ function exchangeRouteTimelineFromPrepared(prepared, itemId, quoteId, rangeHours
     return {
       at,
       timestamp: snapshot.at,
+      rateQuotePerItem: item.rate, normalizationRate: quoteExalted.rate,
       price,
       low: (item.low || item.rate) * (quoteExalted.low || quoteExalted.rate),
       high: (item.high || item.rate) * (quoteExalted.high || quoteExalted.rate),
