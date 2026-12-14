@@ -73,7 +73,7 @@ function routeEvidence(route, { minTurnoverExalted, minItemVolume, routeGap = 0 
   ];
 }
 
-export default function CurrencyExchange({ initialItemId = "", league, priceData, exchange, history, currency, chaosExalted, rateSummary }) {
+export default function CurrencyExchange({ onPrice, initialItemId = "", league, priceData, exchange, history, currency, chaosExalted, rateSummary }) {
   const rows = useMemo(() => buildExchangeRows(exchange, priceData), [exchange, priceData]);
   const overview = useMemo(() => buildExchangeOverview(rows, history), [history, rows]);
   const detailRef = useRef(null);
@@ -266,7 +266,7 @@ export default function CurrencyExchange({ initialItemId = "", league, priceData
         </section>
         <section className="p2ex-router" ref={workbenchRef}>
           <header className="p2ex-router-head">
-            <div><span>Observed route comparison</span><h2>{selected?.name || "Select an item"}</h2><p>Compare same-hour completed averages after normalizing each quote currency through Exalted. These are historical route signals, not live offers.</p></div>
+            <div><span>Observed route comparison</span><h2>{selected?.name || "Select an item"}</h2><p>Compare same-hour completed averages after normalizing each quote currency through Exalted. These are historical route signals, not live offers.</p>{selected && <button className="p2-text-link" onClick={() => onPrice(selected.name)}>Price history & watchlist ↗</button>}</div>
             <div className="p2ex-side-switch" aria-label="Trade direction"><button type="button" className={tradeSide === "buy" ? "on" : ""} onClick={() => setTradeSide("buy")}>I want to buy</button><button type="button" className={tradeSide === "sell" ? "on" : ""} onClick={() => setTradeSide("sell")}>I want to sell</button></div>
           </header>
           <div className="p2ex-router-controls">

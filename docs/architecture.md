@@ -330,6 +330,19 @@ stale or concentrated baskets retain evidence warnings. Exchange movers require
 a complete recent 24h window and the exchange tab's default 1,000 Exalted per
 leg / 10 units per hour floor. Completed flow describes activity, not map yield.
 Ranked actions target encounters, item histories, exchange markets or farm cards.
+Overview also shows up to three watchlist hits from the current snapshot and
+the league's combined net per hour. Boss profit defaults to net per kill,
+ranks unknown net last and can filter to encounters with complete prices.
+
+PoE 2 `features/ledger/` prices player-entered quantities from the league's
+validated price map. Net equals total loot value minus total session cost in
+Exalted. Combined hourly net divides summed net by summed hours. A missing
+quote blocks saving. A blank loot list counts as zero only when explicitly
+confirmed. Each saved session freezes unit prices in Exalted and records
+the snapshot time. Display conversions use the currently loaded rates.
+`ledger.<encoded league>` in the PoE 2 JSON store holds a draft per activity
+and up to 30 completed sessions, each with at most 60 distinct loot items.
+Farm and boss shortcuts select an activity without assuming any drops or cost.
 
 PoE 1 feature folders are `bosses`, `delve`, `gems`, `mechanics`, `overview`, `pricing`, and
 `strategies`. A feature keeps its React view, pure calculation layer, and
@@ -351,10 +364,18 @@ changing its quotes, timestamps or history. The upstream active-league list is
 not a retirement list; omitting an older league must not trigger `league-collapse`.
 Missing or invalid retained data still fails validation rather than being hidden.
 
+The PoE 2 generator uses the selected Divine Orb quote for conversion, falling
+back to the completed trade rate and then a feed rate. When loading older
+snapshots the app applies the same quote preference at each timestamp without
+rewriting saved market observations.
+
 The PoE 2 Price tracker formats axis labels, tooltips and update times as numeric
 UTC timestamps, independent of browser locale. The time axis targets six labels
 and hides labels that cannot maintain a 28px gap. Histories spanning at most
-seven days retain hours and minutes; longer spans show dates.
+seven days retain hours and minutes. Longer spans show dates. The tracker
+anchors 4h, 8h, 12h, 24h, 48h, 7d and 30d to the latest league timestamp.
+All includes all retained history. Missing quotes and long intervals break the
+line without adding observations to the range or change calculation.
 
 Per-league files:
 

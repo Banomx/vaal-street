@@ -5,6 +5,7 @@ import { describePriceSources, enrichPriceMetadata, exchangeToPrices, mergePrice
 import { fetchGggPoe2 } from "./ggg-exchange.mjs";
 import { appendPriceSnapshot, mergePriceHistories } from "./history.mjs";
 import { appendExchangeSnapshot, mergeExchangeHistories } from "./exchange-history.mjs";
+import { divineRate } from "../../src/games/poe2/features/pricing/divineRate.js";
 import { BOSSES } from "../../src/games/poe2/features/bosses/bossData.js";
 import { computeBosses, summarizePriceCoverage } from "../../src/games/poe2/features/bosses/bossProfit.js";
 import { QualityReport, USER_AGENT, clearAbandonedStages, createStage, sourceRecord } from "../shared/dataset.mjs";
@@ -240,7 +241,7 @@ async function fetchLeague(name, ggg) {
     if (!result) continue;
     const parsed = exchangeToPrices(result.payload, result.type);
     for (const entry of Object.values(parsed.prices)) if (!entry.observedAt) entry.observedAt = result.requestedAt;
-    if (parsed.divineExalted) divineExalted = parsed.divineExalted;
+    if (!divineExalted && parsed.divineExalted) divineExalted = parsed.divineExalted;
     mergePrices(ninjaPrices, parsed.prices);
     sources.push(sourceRecord({
       id: "ninja.poe2.exchange", endpointFamily: "exchange", requestedType: result.type, url: result.url,
@@ -265,6 +266,7 @@ async function fetchLeague(name, ggg) {
   const prices = mergePrices({}, scoutPrices);
   mergePrices(prices, ninjaPrices);
   mergePrices(prices, ggg?.prices);
+  divineExalted = divineRate(prices["Divine Orb"]?.exalted, divineExalted);
   const coverage = enrichPriceMetadata(prices, ggg?.baseItems);
   enrichPriceMetadata(ninjaPrices, ggg?.baseItems);
   enrichPriceMetadata(scoutPrices, ggg?.baseItems);

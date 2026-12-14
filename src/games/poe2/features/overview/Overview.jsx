@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { createJsonStore } from "../../../../shared/storage/jsonStore.js";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
+import { evaluateWatch, sanitizeWatchlist, watchlistStore } from "../watchlist/watchlist.js";
+import { ledgerStore, readLedger, sessionStats } from "../ledger/ledger.js";
 import { BOSSES } from "../bosses/bossData.js";
 import { computeBosses, fmtPrice, sanitizeSettings, summarizePriceCoverage } from "../bosses/bossProfit.js";
 import SpotlightBoard from "../../../../shared/ui/SpotlightBoard.jsx";
@@ -45,6 +47,9 @@ export default function Overview({ league, priceData, exchange, history, exchang
   const tone = (value) => value > 0 ? "gain" : value < 0 ? "loss" : "";
   const marketTarget = (row) => ({ name: row.name, itemId: row.itemId });
   const activityOld = activity.latestAt != null && Date.now() - activity.latestAt > 3 * 3600e3;
+  const targets = useMemo(() => sanitizeWatchlist(watchlistStore(league).load([]))
+    .filter(entry => evaluateWatch(entry, priceData).reached), [league, priceData]);
+  const sessions = useMemo(() => readLedger(ledgerStore(league).load()).sessions, [league]);
   const categories = [
     {
       id: "boss", title: "Boss profit", ranking: "Top 3 by estimated net per kill", unit: "Estimated net per kill", action: "Inspect the encounter",
@@ -106,8 +111,15 @@ export default function Overview({ league, priceData, exchange, history, exchang
   ];
   return <main className="market-overview p2ov-main">
     <div className="overview-heading p2ov-head"><div className="p2ov-kicker">Path of Exile 2 · market desk</div>
-      <h2>Market overview</h2><p>Three categories in focus, with the next highlights and their top three below.</p></div>
+      <h2>Market overview</h2><p>Track farming costs, boss returns and completed trades in {league}.</p></div>
     <div className="overview-provenance"><SourceStrip>{sourceText(league, priceData, rateSummary)}</SourceStrip></div>
+    <div className="p2-tab-actions">
+      <button className="p2-action" onClick={() => onOpenTab("ledger")}>{sessions.length
+        ? `Farm ledger · ${sessions.length} saved · ${price(sessionStats(sessions).hourly)}/h overall →` : "Track your own farm profit →"}</button>
+      {targets.length > 0 && <strong>{targets.length} watchlist {targets.length === 1 ? "target" : "targets"} met</strong>}
+      {targets.slice(0,3).map(entry => <button key={entry.name} className="p2-action" onClick={() => onOpenTab("prices", { name: entry.name })}>
+        {entry.name} · {price(markets[entry.name].exalted)} ↗</button>)}
+    </div>
     <SpotlightBoard key={league} categories={categories} />
     <details className="overview-health"><summary>Price coverage and assumptions{summary ? ` · ${summary.coverage.priced}/${summary.coverage.total} boss-market items priced` : ""}</summary>
       <p>Boss estimates use saved settings. Profit/hour requires a custom timing profile. Farming pressure compares prices, not returns per map.</p>

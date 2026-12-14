@@ -19,7 +19,7 @@ export function buildPriceTimeline(history, item, { currency = "smart", rangeHou
   const rates = Array.isArray(history?.divineExalted) ? history.divineExalted : [];
   const chaosRates = Array.isArray(history?.series?.["Chaos Orb"]) ? history.series["Chaos Orb"] : [];
   const samples = timestamps.map((timestamp, index) => ({
-    timestamp,
+    timestamp, index,
     at: Date.parse(timestamp),
     exalted: finite(values[index]),
     rate: finite(rates[index]),
@@ -29,7 +29,8 @@ export function buildPriceTimeline(history, item, { currency = "smart", rangeHou
   const useDivine = currency === "divine"
     || (currency === "smart" && latest?.rate && latest.exalted >= latest.rate * .5);
   const useChaos = currency === "chaos";
-  const cutoff = rangeHours && latest ? latest.at - rangeHours * 60 * 60 * 1000 : -Infinity;
+  const end = Date.parse(timestamps.at(-1));
+  const cutoff = rangeHours && Number.isFinite(end) ? end - rangeHours * 3600e3 : -Infinity;
   const points = samples.filter((point) => point.at >= cutoff && (!useDivine || point.rate) && (!useChaos || point.chaosRate))
     .map((point) => ({
       ...point,

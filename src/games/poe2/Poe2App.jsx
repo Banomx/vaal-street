@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import GameSwitcher from "../../shared/ui/GameSwitcher.jsx";
 import { AppHeader, AppTabs, SourceStrip, LoadingPanel } from "../../shared/ui/AppShell.jsx";
 import SnapshotNotice from "../../shared/ui/SnapshotNotice.jsx";
+import FarmLedger from "./features/ledger/FarmLedger.jsx";
 import BossProfit from "./features/bosses/BossProfit.jsx";
 import Overview from "./features/overview/Overview.jsx";
 import PopularFarms from "./features/farms/PopularFarms.jsx";
+import { alignedRateHistory, divineRate } from "./features/pricing/divineRate.js";
 import PriceTracker from "./features/pricing/PriceTracker.jsx";
 import UnusualActivity from "./features/exchange/UnusualActivity.jsx";
 import CurrencyExchange from "./features/exchange/CurrencyExchange.jsx";
@@ -55,7 +57,17 @@ export default function Poe2App({ activeGame, onGameChange }) {
   const [marketTarget, setMarketTarget] = useState(null);
   const [bossTarget, setBossTarget] = useState(null);
   const [farmTarget, setFarmTarget] = useState(null);
+  const [activity, setActivity] = useState("custom");
   const rates = marketRates(prices);
+  function openTab(next, target = null) {
+    if (next === "bosses") setBossTarget(target);
+    if (next === "prices" || next === "exchange") setMarketTarget(target);
+    if (next === "farms") setFarmTarget(target);
+    if (next === "ledger" && target) setActivity(target);
+    setTab(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  const openPrice = name => openTab("prices", { name });
 
   useEffect(() => {
     let current = true;
@@ -110,13 +122,15 @@ export default function Poe2App({ activeGame, onGameChange }) {
       load("exchangeHistory", ["snapshots", "pairKeys"]),
     ]).then(([priceDoc, historyDoc, marketsDoc, timelineDoc]) => {
       if (!current) return;
-      setPrices(isUsable(priceDoc) ? priceDoc.data : "missing");
+      setPrices(isUsable(priceDoc) ? { ...priceDoc.data,
+        divineExalted: divineRate(priceDoc.data.prices["Divine Orb"]?.exalted, priceDoc.data.divineExalted),
+      } : "missing");
       /* A snapshot with no stored history used to be turned into a one-point
          "history" here. That reads as a flat line on every chart and as a
          percentage move of zero, which is a claim about the market rather than
          an admission that nothing has been recorded yet. The features already
          handle a null history by saying so. */
-      setPriceHistory(isUsable(historyDoc) ? historyDoc.data : null);
+      setPriceHistory(isUsable(historyDoc) ? alignedRateHistory(historyDoc.data) : null);
       setExchangeMarkets(isUsable(marketsDoc) ? marketsDoc.data : null);
       setExchangeHistory(isUsable(timelineDoc) ? timelineDoc.data : null);
       /* A price history that simply does not exist yet gets the dedicated
@@ -171,6 +185,7 @@ export default function Poe2App({ activeGame, onGameChange }) {
       <AppTabs className="p2-tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>Overview</button>
         <button className={tab === "farms" ? "on" : ""} onClick={() => setTab("farms")}>Popular farms</button>
+        <button className={tab === "ledger" ? "on" : ""} onClick={() => setTab("ledger")}>Farm ledger</button>
         <button className={tab === "bosses" ? "on" : ""} onClick={() => setTab("bosses")}>Boss profit</button>
         <button className={tab === "exchange" ? "on" : ""} onClick={() => setTab("exchange")}>Exchange</button>
         <button className={tab === "prices" ? "on" : ""} onClick={() => setTab("prices")}>Price tracker</button>
@@ -190,16 +205,15 @@ export default function Poe2App({ activeGame, onGameChange }) {
       {prices === null && <LoadingPanel label={`Loading ${league || "PoE 2"} markets…`} />}
       {prices !== null && <>
       {tab === "overview" && <Overview league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={priceHistory} exchangeHistory={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary}
-        onOpenTab={(next, target) => { if (next === "bosses") setBossTarget(target || null);
-          if (next === "prices" || next === "exchange") setMarketTarget(target || null);
-          if (next === "farms") setFarmTarget(target || null);
-          setTab(next); window.scrollTo({ top: 0, behavior: "instant" }); }} />}
-      {tab === "farms" && <PopularFarms initialFamily={farmTarget} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency}
+        onOpenTab={openTab} />}
+      {tab === "ledger" && <FarmLedger key={league} league={league} priceData={prices} currency={currency} rates={rates}
+        activity={activity} onActivity={setActivity} onPrice={openPrice} />}
+      {tab === "farms" && <PopularFarms onLedger={id => openTab("ledger", "farm-" + id)} onPrice={openPrice} initialFamily={farmTarget} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency}
         chaosExalted={rates.chaosExalted} divineExalted={rates.divineExalted} rateSummary={rates.summary} />}
-      {tab === "bosses" && <BossProfit initialBossId={bossTarget} league={league || "Standard"} priceData={prices} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
-      {tab === "exchange" && <CurrencyExchange initialItemId={marketTarget?.itemId} league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
+      {tab === "bosses" && <BossProfit onLedger={id => openTab("ledger", "boss-" + id)} initialBossId={bossTarget} league={league || "Standard"} priceData={prices} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
+      {tab === "exchange" && <CurrencyExchange onPrice={openPrice} initialItemId={marketTarget?.itemId} league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
       {tab === "prices" && <PriceTracker initialName={marketTarget?.name} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency} rateSummary={rates.summary} />}
-      {tab === "activity" && <UnusualActivity league={league} history={exchangeHistory} onOpenMarket={(next, target) => { setMarketTarget(target); setTab(next); window.scrollTo({ top: 0, behavior: "instant" }); }} />}
+      {tab === "activity" && <UnusualActivity league={league} history={exchangeHistory} onOpenMarket={openTab} />}
       </>}
       {verdict?.level === "notice" && <div className="p2-notices"><SnapshotNotice verdict={verdict} /></div>}
       <footer className="p2-art-credit" aria-label="Artwork credit">
@@ -225,6 +239,11 @@ button,select,input { font-family:inherit; }
   filter: saturate(.65);
   mask-image: linear-gradient(#000 0, #000b 160px, #0003 360px, #0001 650px, transparent 1000px);
 }
+.p2-root .p2-action { display:inline-block; padding:8px 12px; border:1px solid #874937; border-radius:5px; background:#301913; color:#ffe0c5; cursor:pointer; font:inherit; font-size:13px }
+.p2-root .p2-action:hover { background:#52251a; border-color:#c67854 }
+.p2-root .p2-text-link { color:#f6cbac; background:none; padding:0; border:0; cursor:pointer; text-align:left; font:inherit }
+.p2-root .p2-text-link:hover { text-decoration:underline }
+.p2-root .p2-tab-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0 }
 .p2-tabs { background:rgba(16,10,8,.88); backdrop-filter:blur(3px); }
 .p2-notices { margin:0 auto; max-width:1180px; padding:0 18px; }
 .p2-notices:empty { display:none; }

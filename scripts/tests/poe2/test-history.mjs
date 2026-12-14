@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { appendPriceSnapshot, mergePriceHistories, thinPriceHistory } from "../../poe2/history.mjs";
 import { appendExchangeSnapshot, mergeExchangeHistories, thinExchangeHistory } from "../../poe2/exchange-history.mjs";
+import { alignedRateHistory, divineRate } from "../../../src/games/poe2/features/pricing/divineRate.js";
 import { buildPriceTimeline, formatPriceTimestamp } from "../../../src/games/poe2/features/pricing/priceTimeline.js";
 
 const snapshot = (generatedAt, prices, divineExalted = 400) => ({
@@ -17,6 +18,13 @@ assert.deepEqual(history.series.A, [10, 12]);
 assert.deepEqual(history.series.B, [20, null], "an absent quote remains a visible gap instead of a stale carried price");
 assert.deepEqual(history.series.C, [null, 30], "new market names align with earlier timestamps");
 assert.deepEqual(history.divineExalted, [400, 420]);
+
+assert.equal(divineRate(149, 153), 149);
+assert.equal(divineRate(null, 153), 153);
+const aligned = alignedRateHistory({ ...history, series: { ...history.series, "Divine Orb": [149, null] } });
+assert.deepEqual(aligned.divineExalted, [149,420]);
+assert.equal(buildPriceTimeline(aligned, "Divine Orb", { currency: "divine" }).points[0].value, 1);
+assert.deepEqual(history.divineExalted, [400,420], "Reading historical rates leaves the stored document untouched");
 
 const replacement = appendPriceSnapshot(null, snapshot("2026-08-20T11:00:00.000Z", { A: 99 }, 500));
 const merged = mergePriceHistories(history, replacement);

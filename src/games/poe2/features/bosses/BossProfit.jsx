@@ -121,12 +121,13 @@ function Money({ value, currency, divineExalted, chaosExalted, signed = false })
   return <span className={value < 0 ? "loss" : value > 0 ? "gain" : ""}>{signed ? `${value >= 0 ? "+" : "−"}${text}` : text}</span>;
 }
 
-export default function BossProfit({ initialBossId, league, priceData, currency, chaosExalted, rateSummary }) {
+export default function BossProfit({ onLedger, initialBossId, league, priceData, currency, chaosExalted, rateSummary }) {
   const [settings, setSettings] = useState(() => sanitizeSettings(settingsStore.load({})));
   const [selectedId, setSelectedId] = useState(() => BOSSES.some(boss => boss.id === initialBossId) ? initialBossId : BOSSES[0].id);
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("all");
-  const [sort, setSort] = useState("gross");
+  const [sort, setSort] = useState("net");
+  const [completeOnly, setCompleteOnly] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
 
   useEffect(() => { settingsStore.save(settings); }, [settings]);
@@ -144,6 +145,7 @@ export default function BossProfit({ initialBossId, league, priceData, currency,
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rows.filter((row) => {
+      if (completeOnly && (row.net == null || row.missing.length)) return false;
       if (group !== "all" && row.boss.group !== group && !row.boss.groupTags?.includes(group)) return false;
       return !query || `${row.boss.name} ${row.boss.location} ${row.boss.group} ${(row.boss.groupTags || []).join(" ")}`.toLowerCase().includes(query);
     }).sort((a, b) => {
@@ -151,13 +153,11 @@ export default function BossProfit({ initialBossId, league, priceData, currency,
       if (sort === "group") return GROUP_ORDER.indexOf(a.boss.group) - GROUP_ORDER.indexOf(b.boss.group) || b.gross - a.gross;
       if (sort === "gross") return b.gross - a.gross;
       if (sort === "hour") return (b.profitPerHour ?? -Infinity) - (a.profitPerHour ?? -Infinity);
-      const av = a.net == null ? a.gross : a.net;
-      const bv = b.net == null ? b.gross : b.net;
-      return bv - av;
+      return (b.net ?? -Infinity) - (a.net ?? -Infinity);
     });
-  }, [rows, group, search, sort]);
+  }, [rows, group, search, sort, completeOnly]);
 
-  const selected = visible.find((row) => row.boss.id === selectedId) || visible[0] || rows[0];
+  const selected = visible.find((row) => row.boss.id === selectedId) || visible[0];
   const listMetricLabel = sort === "hour" ? "Profit / hr" : sort === "gross" ? "Gross EV / kill" : "Net EV / kill";
   const listMetric = (row) => sort === "hour" ? row.profitPerHour : sort === "gross" ? row.gross : row.net;
   const maxListMetric = Math.max(1, ...visible.map((row) => Math.abs(listMetric(row) || 0)));
@@ -285,6 +285,7 @@ export default function BossProfit({ initialBossId, league, priceData, currency,
 
       <section className="p2-boss-workspace">
         <aside className="p2-boss-sidebar" aria-label="Boss ranking">
+          <label style={{display:"flex",gap:7,padding:12,fontSize:13,alignItems:"center"}}><input type="checkbox" checked={completeOnly} onChange={event => setCompleteOnly(event.target.checked)} />Fully priced only · {visible.length} {visible.length === 1 ? "encounter" : "encounters"}</label>
           <div className="p2-boss-list-head"><span>Boss</span><span>{listMetricLabel}</span></div>
           <div className="p2-boss-rank-list">
             {visible.map((row) => {
@@ -302,7 +303,7 @@ export default function BossProfit({ initialBossId, league, priceData, currency,
                     <span className="p2-boss-meter"><i className={(metric ?? 0) >= 0 ? "up" : "down"} style={{ width: `${meterWidth}%` }} /></span>
                   </span>
                   <span className={`p2-boss-rank-value ${(metric ?? 0) >= 0 ? "gain" : "loss"}`}>
-                    {metric == null ? sort === "hour" ? "set TTK" : "unknown" : <Money value={metric} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed={sort !== "gross"} />}
+                    {metric == null ? sort === "hour" && !row.ttkSeconds ? "set TTK" : "unknown" : <Money value={metric} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed={sort !== "gross"} />}
                   </span>
                 </button>
               );
@@ -312,7 +313,7 @@ export default function BossProfit({ initialBossId, league, priceData, currency,
         </aside>
 
         <div className="p2-boss-main">
-          {selected && <BossDetail row={selected} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} activeProfile={activeProfile}
+          {selected && <BossDetail onLedger={onLedger} row={selected} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} activeProfile={activeProfile}
             onTtk={setTtk} onRate={setRate} onPrice={setPrice} />}
         </div>
       </section>
@@ -320,7 +321,7 @@ export default function BossProfit({ initialBossId, league, priceData, currency,
   );
 }
 
-function BossDetail({ row, currency, divineExalted, chaosExalted, activeProfile, onTtk, onRate, onPrice }) {
+function BossDetail({ onLedger, row, currency, divineExalted, chaosExalted, activeProfile, onTtk, onRate, onPrice }) {
   const { boss } = row;
   return (
     <section className="p2-boss-detail">
@@ -335,6 +336,10 @@ function BossDetail({ row, currency, divineExalted, chaosExalted, activeProfile,
         <div><small>PROFIT / HOUR</small><strong>{row.ttkSeconds ? <Money value={row.profitPerHour} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed /> : "set TTK"}</strong><p>{row.ttkSeconds ? `${fmtTime(row.ttkSeconds)} per kill in the active profile` : "no default timing assumption"}</p></div>
       </div>
 
+      <div className="p2-tab-actions">
+        <button className="p2-action" onClick={() => onLedger(boss.id)}>Log kills in Farm ledger →</button>
+        {row.missing.length > 0 && <span style={{color:"#efba8b",fontSize:13}}>Partial estimate · {row.missing.length} unpriced drops excluded</span>}
+      </div>
       <div className="p2-detail-timing">
         {activeProfile ? <>
           <label>Kill time <TimeInput value={row.ttkSeconds} onCommit={(seconds) => onTtk(boss.id, seconds)} /></label>

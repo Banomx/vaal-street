@@ -240,13 +240,19 @@ their encounter-specific rules. The PoE 2 **Popular farms** tab groups tablets
 under their league mechanic and uses each Normal precursor tablet as the price
 and history baseline. Unique tablets are shown as context and never replace the
 default baseline.
-Cards rank by Normal-tablet value by default, expose optional movement/name
-sorting, flag thin listing pools, and compare unique-tablet prices against the
-baseline. Unique tablets use detailed market tiles with price,
+Cards rank by output movement relative to entry cost by default. You can also
+sort by trade flow, entry cost or name. Open tablet and pool item histories
+directly from each card. Unique tablets use detailed market tiles with price,
 liquidity, source, baseline difference, and a relative-value bar. A one-time history marker prevents older cheapest-rarity tablet
 quotes from appearing as Normal-tablet market movement.
 The client also suppresses that legacy series immediately, before the next
 scheduled snapshot persists the migration marker.
+Use **Farm ledger** from Popular farms or Boss profit to log your own runs.
+Enter total minutes and total cost in Exalted, then add drops and quantities
+or mark a session with no loot. Compare saved estimates per run or per hour.
+Drafts and up to 30 sessions per league stay in this browser. Overview shows
+the combined hourly result and watchlist targets met in the loaded snapshot.
+
 `price-history.json` stores aligned hourly Exalted price series and the matching
 Divine rate. The Price tracker derives groups from the stable metadata, so newly
 introduced items do not need display-name rules. Unique gear is split by its
@@ -262,7 +268,8 @@ poe.ninja's documented PoE 2 exchange and stash endpoints fill current exchange 
 for names neither source prices; it never overwrites GGG or poe.ninja data.
 
 PoE 2 **Unusual activity** highlights completed-trade volume spikes against each
-item’s recent baseline. **Route consistency** in Exchange shows how often the
+item’s recent baseline. Filter by price direction and rank by volume surge,
+units traded or absolute price change. **Route consistency** in Exchange shows how often the
 selected route beat direct Exalted. In **Price tracker**, use **Watch selected
 item** to save league-specific items and optional price targets in your browser.
 Targets are checked against loaded snapshots; there are no background notifications.

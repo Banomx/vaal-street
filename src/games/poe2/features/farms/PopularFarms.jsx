@@ -111,7 +111,7 @@ const POOL_COLUMNS = [
 /* The whole pool, because the shortlists above are a summary and a summary is
    what hid Omen of Chance in the first place. Every market the mechanic has is
    reachable here, including the ones too thin to headline a mover list. */
-function PoolTable({ rows, currency, divineExalted, chaosExalted }) {
+function PoolTable({ onPrice, rows, currency, divineExalted, chaosExalted }) {
   const [open, setOpen] = useState(false);
   const [sort, setSort] = useState({ key: "price", desc: true });
   const sorted = useMemo(() => {
@@ -138,7 +138,7 @@ function PoolTable({ rows, currency, divineExalted, chaosExalted }) {
         </th>)}</tr></thead>
         <tbody>
           {sorted.map((row) => <tr key={row.name}>
-            <td title={`${row.name} · ${sourceLabel(row.entry)}${row.entry.variant ? ` · ${row.entry.variant}` : ""}`}>{row.name}</td>
+            <td title={`${row.name} · ${sourceLabel(row.entry)}${row.entry.variant ? ` · ${row.entry.variant}` : ""}`}><button className="p2-text-link" onClick={() => onPrice(row.name)}>{row.name} ↗</button></td>
             <td>{fmtPrice(Number(row.entry.exalted) || 0, currency, divineExalted, chaosExalted)}</td>
             <td className={row.market.tone}>{row.market.count ? `${number(row.market.count, 0)} ${row.market.unit}` : row.market.label}</td>
             <td>{row.weight > 0 ? `${number(row.weight * 100, 1)}%` : "—"}</td>
@@ -182,7 +182,7 @@ function UniqueTabletTile({ name, entry, baselineValue, currency, divineExalted,
   </article>;
 }
 
-export default function PopularFarms({ initialFamily, league, priceData, history, currency, chaosExalted, divineExalted, rateSummary }) {
+export default function PopularFarms({ onLedger, onPrice, initialFamily, league, priceData, history, currency, chaosExalted, divineExalted, rateSummary }) {
   const markets = priceData && priceData !== "missing" ? priceData.prices || {} : {};
   const families = useMemo(() => buildTabletFamilies(markets), [markets]);
   const pools = useMemo(() => mechanicPools(markets), [markets]);
@@ -278,7 +278,7 @@ export default function PopularFarms({ initialFamily, league, priceData, history
     <header className="p2pf-head">
       <div>
         <span>Entry market against mechanic return</span><h2>Popular farms</h2>
-        <p>Compare how access costs moved against each mechanic's tradeable output basket. This is a market-pressure view, not profit per map: spread shows return versus entry, trade flow shows sellability, and each full pool lists what was counted.</p>
+        <p>Compare tablet costs with reward prices. Use the ledger to measure your own profit per map.</p>
       </div>
       <div className="p2pf-tools">
         <div className="p2pf-tool"><span>Sort</span><div className="app-segmented p2pf-sort" aria-label="Mechanic sort">
@@ -299,7 +299,7 @@ export default function PopularFarms({ initialFamily, league, priceData, history
     </header>
 
     <SourceStrip className="app-source-strip--spaced" tone="notice">
-      <strong>What these numbers are, and are not</strong>
+      <details><summary style={{cursor:"pointer"}}>How prices are compared · {coverage.missing.length} missing reward quotes</summary>
       <ul>
         <li>{FLOOR_NOTE}</li>
         <li>Basket weights come from traded supply, not from drop rates. No drop rate is used anywhere on this page.</li>
@@ -310,7 +310,7 @@ export default function PopularFarms({ initialFamily, league, priceData, history
           {coverage.missing.length > 6 ? ` and ${coverage.missing.length - 6} more` : ""}. Missing prices are unknown, never zero.
           <details><summary>Show all missing reward quotes</summary>{coverage.missing.map((item) => <div key={`${item.mechanic}-${item.name}`}>{FAMILY_LABELS[item.mechanic]} · {item.name}</div>)}</details>
         </li>}
-      </ul>
+      </ul></details>
     </SourceStrip>
 
     {!!rows.length && <section className="p2pf-summary" aria-label="Mechanic summary">
@@ -390,8 +390,8 @@ export default function PopularFarms({ initialFamily, league, priceData, history
                 <Tooltip contentStyle={{ background: "#160e0b", border: "1px solid #63351f", color: "#ead8cf" }}
                   labelFormatter={(value) => new Date(value).toLocaleString()}
                   formatter={(value, key) => [`${number(value, 1)}`, key === "entry" ? "Entry cost" : "Return index"]} />
-                <Line type="monotone" dataKey="entry" stroke="#8d7a70" strokeWidth={1.6} strokeDasharray="4 3" dot={false} connectNulls={false} animationDuration={800} />
-                <Line type="monotone" dataKey="ret" stroke={TONES[row.id] || "#bd6846"} strokeWidth={2.2} dot={false} connectNulls={false} animationDuration={800} />
+                <Line type="monotone" dataKey="entry" isAnimationActive={false} stroke="#8d7a70" strokeWidth={1.6} strokeDasharray="4 3" dot={false} connectNulls={false} animationDuration={800} />
+                <Line type="monotone" dataKey="ret" isAnimationActive={false} stroke={TONES[row.id] || "#bd6846"} strokeWidth={2.2} dot={false} connectNulls={false} animationDuration={800} />
               </LineChart>
             </ResponsiveContainer> : <div className="p2pf-chart-empty">{row.entry.name ? `The graph starts when ${row.entry.name} receives stored prices.` : "No stored prices for this mechanic yet."}</div>}
           </div>
@@ -425,7 +425,11 @@ export default function PopularFarms({ initialFamily, league, priceData, history
             </details>}
             {row.uniques.length > 0 && <details className="p2pf-unique-details"><summary>Compare unique tablets <span>{row.uniques.length}</span></summary><div className="p2pf-uniques">{row.uniques.map(({ name, entry }) => <UniqueTabletTile key={name} name={name} entry={entry} baselineValue={row.baselineValue} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />)}</div></details>}
           </footer>
-          <PoolTable rows={row.rows} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />
+          <div className="p2-tab-actions" style={{padding:"0 16px"}}>
+            <button type="button" className="p2-action" onClick={() => onLedger(row.id)}>Log {row.id === "bossing" ? "map boss" : row.label} runs →</button>
+            {row.entry.item && <button className="p2-text-link" onClick={() => onPrice(row.entry.name)}>Tablet history ↗</button>}
+          </div>
+          <PoolTable onPrice={onPrice} rows={row.rows} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />
         </article>;
       })}
     </section>
