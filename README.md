@@ -3,8 +3,14 @@
 Path of Exile 1 farming profitability and market price tools, plus an isolated
 Path of Exile 2 market-tools workspace.
 
-Both games open on an **Overview** with three featured categories and a compact
-queue. Each category shows up to three real results; one unpinned category
+Both games open on an **Overview**. **Currency timing** compares two price
+windows to help decide when to convert. PoE 1 follows the overview window for
+Chaos → Divine. PoE 2 shows Exalted → Divine, Chaos → Divine and Exalted → Chaos
+from direct completed trades. Hover a chart for prices. Open **How to read this**
+for the thresholds and data checks.
+
+The spotlight shows three featured categories and a compact queue.
+Each category shows up to three results. One unpinned category
 rotates every seven seconds. Hover or keyboard focus pauses rotation; pins,
 Pause and Next controls keep inspection predictable. Reduced-motion settings
 start with rotation paused. **Popular farms** shows all ten Thread prices, highest

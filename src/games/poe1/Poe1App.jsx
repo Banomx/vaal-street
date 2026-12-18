@@ -466,7 +466,7 @@ export default function Poe1App({ activeGame, onGameChange }) {
     setItems((j.items || []).map((it) => ({ ...it, group: groupForName(it.name) })));
     setDivineRate(rate);
     setMirrorDivine(Number.isFinite(mirrorChaos) && rate > 0 ? mirrorChaos / rate : null);
-    setStaticInfo({ generatedAt: j.generatedAt, historySource: j.historySource, historyAxis: j.historyAxis, priceSource: j.items?.length ? j.priceSource : broadPrices?.priceSource, scarabsRetired: Array.isArray(j.items) && j.items.length === 0, stale: !!descriptor.stale });
+    setStaticInfo({ league: name, historyOrigin: j.historyOrigin, generatedAt: j.generatedAt, historySource: j.historySource, historyAxis: j.historyAxis, priceSource: j.items?.length ? j.priceSource : broadPrices?.priceSource, scarabsRetired: Array.isArray(j.items) && j.items.length === 0, stale: !!descriptor.stale });
     setRateHistory(Array.isArray(j.rateHistory) ? j.rateHistory : []);
     setMode("live"); setDataSource("static");
     staticHistFetched.current.delete(name);
@@ -1128,6 +1128,7 @@ export default function Poe1App({ activeGame, onGameChange }) {
       {tab === "overview" && (
         <Overview
           league={league}
+          rateHistory={rateHistory}
           threads={threads}
           staticBase={leagueBase}
           currency={currency}

@@ -5,6 +5,22 @@
    entries on a shared tick, so the ranking and the cycling live here where
    scripts/tests/poe1/test-overview-trends.mjs can reach them without React. */
 
+export function divineCost(history, info, league) {
+  const origin = Date.parse(info?.historyOrigin);
+  const current = info?.league === league && Number.isFinite(origin);
+  const asOf = Date.parse(info?.generatedAt);
+  return {
+    from: "Chaos", to: "Divine", asOf, stale: info?.stale,
+    points: current ? history.filter(p => Number.isFinite(p?.day))
+      .map(p => {
+        // League days are rounded to hundredths of a day. Use the actual
+        // collection time for a matching final sample (within 7.2 minutes).
+        const at = origin + Math.round(p.day * 86400e3);
+        return { at: Math.abs(asOf-at) <= 432000 ? asOf : at, rate:p.rate };
+      }) : [],
+  };
+}
+
 export const TREND_DEPTH = 3;
 export const TREND_ROTATION_MS = 5000;
 

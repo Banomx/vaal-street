@@ -7,15 +7,16 @@ import { evaluateWatch, sanitizeWatchlist, watchlistStore } from "../watchlist/w
 import { ledgerStore, readLedger, sessionStats } from "../ledger/ledger.js";
 import { fmtPrice, summarizePriceCoverage } from "../bosses/bossProfit.js";
 import SpotlightBoard from "../../../../shared/ui/SpotlightBoard.jsx";
-import { buildFarmHighlights } from "./overviewHighlights.js";
+import ConversionGuide from "../../../../shared/ui/ConversionGuide.jsx";
+import { buildFarmHighlights, currencyPairs } from "./overviewHighlights.js";
 import { assessExchangeMarket, buildExchangeOverview, buildExchangeRows, buildUnusualActivity, filterExchangeRowsByTurnover } from "../exchange/exchangeDesk.js";
 
 
 
-function sourceText(league, priceData, rateSummary) {
+function sourceText(league, priceData) {
   if (!priceData) return "Loading PoE 2 market prices…";
   if (priceData === "missing") return `PoE 2 market snapshot unavailable · ${league}`;
-  return `Prices via GGG trades + poe.ninja + PoE2Scout gap-fill · ${league} · updated ${new Date(priceData.generatedAt).toLocaleString()}${rateSummary ? ` · ${rateSummary}` : ""}`;
+  return `Prices via GGG trades + poe.ninja + PoE2Scout gap-fill · ${league} · updated ${new Date(priceData.generatedAt).toLocaleString()}`;
 }
 
 export default function Overview({ league, priceData, exchange, history, exchangeHistory, currency, chaosExalted, rateSummary, onOpenTab }) {
@@ -54,6 +55,7 @@ export default function Overview({ league, priceData, exchange, history, exchang
   const targets = useMemo(() => sanitizeWatchlist(watchlistStore(league).load([]))
     .filter(entry => evaluateWatch(entry, priceData).reached), [league, priceData]);
   const sessions = useMemo(() => readLedger(ledgerStore(league).load()).sessions, [league]);
+  const pairs = useMemo(() => currencyPairs(exchangeHistory, exchange, league), [exchangeHistory, exchange, league]);
   const trips = useMemo(() => opportunities(exchangeRows).filter(t => t.net > 0), [exchangeRows]);
   const recipes = conversions(markets,1,.01).filter(r => r.net > 0);
   const personal = (id,title,unit,rows,metric) => ({
@@ -142,7 +144,7 @@ export default function Overview({ league, priceData, exchange, history, exchang
   return <main className="market-overview p2ov-main">
     <div className="overview-heading p2ov-head"><div className="p2ov-kicker">Path of Exile 2 · market desk</div>
       <h2>Market overview</h2><p>Track farming costs, boss returns and completed trades in {league}.</p></div>
-    <div className="overview-provenance"><SourceStrip>{sourceText(league, priceData, rateSummary)}</SourceStrip></div>
+    <div className="overview-provenance"><SourceStrip>{sourceText(league, priceData)}</SourceStrip></div>
     <div className="p2-tab-actions">
       <button className="p2-action" onClick={() => onOpenTab("finder")}>Compare profit per hour →</button>
       <button className="p2-action" onClick={() => onOpenTab("ledger")}>{sessions.length
@@ -151,6 +153,9 @@ export default function Overview({ league, priceData, exchange, history, exchang
       {targets.slice(0,3).map(entry => <button key={entry.name} className="p2-action" onClick={() => onOpenTab("prices", { name: entry.name })}>
         {entry.name} · {price(markets[entry.name].exalted)} ↗</button>)}
     </div>
+    <ConversionGuide pairs={pairs} label="Direct trades · hourly averages"
+      source="Each rate uses completed GGG trades for that pair. At least 10 target orbs must trade in the latest hour."
+      reference={rateSummary} />
     <SpotlightBoard key={league} categories={categories} />
     <details className="overview-health"><summary>Price coverage and assumptions{summary ? ` · ${summary.coverage.priced}/${summary.coverage.total} boss-market items priced` : ""}</summary>
       <p>Boss estimates use saved settings. Profit/hour requires a custom timing profile. Farming pressure compares prices, not returns per map.</p>

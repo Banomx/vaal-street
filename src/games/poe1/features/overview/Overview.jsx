@@ -11,7 +11,8 @@ import {
 import { CHANGE_WINDOW_OPTIONS } from "../pricing/marketWindows.js";
 import { POE1_SCHEMA_VERSIONS } from "../../config.js";
 import { isUsable, loadDocument } from "../../../../shared/data/snapshot.js";
-import { TREND_DEPTH, pickTrend } from "./overviewTrends.js";
+import ConversionGuide from "../../../../shared/ui/ConversionGuide.jsx";
+import { TREND_DEPTH, pickTrend, divineCost } from "./overviewTrends.js";
 import SpotlightBoard from "../../../../shared/ui/SpotlightBoard.jsx";
 
 const CATEGORY_FILES = [
@@ -39,6 +40,7 @@ export default function Overview({
   staticBase,
   currency,
   divineRate,
+  rateHistory = [],
   mirrorDivine,
   fmtPrice,
   movers,
@@ -285,6 +287,8 @@ export default function Overview({
       {showRates && divineRate > 0 ? ` · 1 Divine ≈ ${Math.round(divineRate)} Chaos` : ""}
     </SourceStrip></div>
     {threads && <SourceStrip>Threads of Creation replace scarabs in this league. Scarab tools are available in archived leagues. Boss EV remains available as experimental while 3.30 encounter and drop assumptions are reviewed.</SourceStrip>}
+    <ConversionGuide windowHours={parseInt(changeWindow, 10)} source="Based on stored Chaos per Divine prices."
+      pairs={[divineCost(mode === "live" && dataSource === "static" ? rateHistory : [], staticInfo, league)]} />
     <SpotlightBoard key={league} categories={threads ? categories.filter(({ id }) => !["farms", "watcher"].includes(id)) : categories} />
     <details className="overview-health"><summary>Price coverage and assumptions{bossSummary ? ` · ${bossSummary.missing} missing boss drop quotes` : ""}</summary>
       <p>Boss and gem figures use your saved settings. Delve remains experimental. Market movement and setup cost are not farming profit.</p>

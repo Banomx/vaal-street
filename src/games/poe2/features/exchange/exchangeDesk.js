@@ -233,7 +233,7 @@ export function assessExchangeMarket(row, options = {}) {
   return rank[buy.level] <= rank[sell.level] ? buy : sell;
 }
 
-function compactQuote(values, key, itemId, quoteId) {
+export function compactQuote(values, key, itemId, quoteId) {
   if (!values) return null;
   const [left, right] = key.split("|");
   return quoteCanonicalPair({

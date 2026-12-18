@@ -2,6 +2,30 @@ import { buildTabletFamilies, tabletFamilyTimeline } from "../farms/tabletFarms.
 import { FAMILY_LABELS, FAMILY_ORDER, mechanicPools } from "../farms/mechanics.js";
 import { buildBasketIndex, poolFlow } from "../farms/farmIndex.js";
 import { windowEvidence } from "../../shared/marketWindow.js";
+import { canonicalPairKey, compactQuote, CHAOS_ID, DIVINE_ID, EXALTED_ID } from "../exchange/exchangeDesk.js";
+
+// Read the native pair in each hour. A Divine/Chaos cross-rate derived
+// from Exalted legs can differ materially from completed direct trades.
+export function currencyPairs(history, exchange, league) {
+  const sameLeague = history?.league === league && exchange?.league === league;
+  const asOf = Date.parse(exchange?.marketHour);
+  return [
+    ["Exalted", "Divine", EXALTED_ID, DIVINE_ID],
+    ["Chaos", "Divine", CHAOS_ID, DIVINE_ID],
+    ["Exalted", "Chaos", EXALTED_ID, CHAOS_ID],
+  ].map(([from, to, source, target]) => {
+    const key = canonicalPairKey(source, target);
+    const index = history?.pairKeys?.indexOf(key) ?? -1;
+    const points = [];
+    if (sameLeague && index >= 0) for (const snapshot of history.snapshots || []) {
+      const at = Date.parse(snapshot.at);
+      if (at > asOf || at < asOf - 50*3600e3) continue;
+      const quote = compactQuote(snapshot.pairs?.find(p => p[0] === index), key, target, source);
+      if (quote?.rate) points.push({ at, rate:quote.rate, volume:quote.itemVolume });
+    }
+    return { from, to, asOf, points, thin: !points.some(p => p.at === asOf && p.volume >= 10) };
+  });
+}
 
 // Reuse the farm tab's basket, entry alignment and evidence rules. This is
 // relative price pressure, not a yield or profit estimate.

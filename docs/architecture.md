@@ -1281,6 +1281,24 @@ mounts. Its feature styles still live in the `css` string at the bottom of that
 file — `bp-`, `dl-`, `ov-`, `gm-` and feature-specific `st-` rules are kept
 together there. A tab whose CSS is missing renders as unstyled markup rather
 than failing, so the mount and the styles have to be added together.
+Both overviews render `src/shared/ui/ConversionGuide.jsx` above the rotation.
+PoE 1 maps recorded Chaos per Divine to timestamps using `historyOrigin` and
+the rounded day offset in `scarabs.json`. Demo and unaligned data give no
+signal. PoE 2 reads each direct pair from `exchange-history.json` in the
+selected league. The most recent observation must match the exchange market
+hour with at least ten target units traded. This avoids inferring a direct
+Chaos per Divine quote from two Exalted rates.
+
+`src/shared/data/rateTrend.js` measures units spent per target unit. Windows
+up to 12h use 24h confirmation. Longer windows use 6h. Both moves must reach
+2% in the same direction and the preceding quote must also be at least 2%
+from the longer baseline in that direction. Rising costs suggest a partial
+conversion. Falling costs suggest waiting. The heuristic assumes momentum
+and makes no forecast of returns. Both windows require an endpoint within
+33 minutes and 75% hourly coverage. Gaps above 3.5h, a last interval above
+1.65h, stale data or a quote older than 3h suppress advice. The chart breaks
+at intervals over 1.65h.
+
 Both overviews use `src/shared/ui/SpotlightBoard.jsx` and
 `spotlightRotation.js` for presentation and rotation only. Three categories stay
 featured while the queue exposes each remaining category's top three. Every
