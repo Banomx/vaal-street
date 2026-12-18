@@ -41,7 +41,7 @@ function Pair({ pair, hours, now }) {
   </article>;
 }
 
-export default function ConversionGuide({ pairs, windowHours, source, label, reference }) {
+export default function ConversionGuide({ pairs, windowHours, source, label, reference, renderFooter }) {
   const [selected, setSelected] = useState(24);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -69,5 +69,6 @@ export default function ConversionGuide({ pairs, windowHours, source, label, ref
     <div className={"conversion-grid" + (pairs.length === 1 ? " single" : "")}>
       {pairs.map(pair => <Pair key={pair.from+pair.to} pair={pair} hours={hours} now={now} />)}
     </div>
+    {renderFooter?.(now)}
   </section>;
 }

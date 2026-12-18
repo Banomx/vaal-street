@@ -2,7 +2,7 @@ import { buildExchangeRouteTimeline, EXALTED_ID, DIVINE_ID, CHAOS_ID } from "./e
 
 // Gold per unit requested, from https://poe2db.tw/us/Currency_Exchange.
 // Unknown fees leave the entire estimate blank.
-const fees = {
+export const fees = {
   "Expedition Logbook":1500, "Ancient Rib":1500, "Ancient Jawbone":1500, "Ancient Collarbone":1500,
   "Perfect Orb of Augmentation":180, "Perfect Orb of Transmutation":450, "Breachstone":1500, "Omen of Bartering":120,
   "Exalted Orb":120, "Divine Orb":800, "Chaos Orb":160, "Regal Orb":120, "Orb of Chance":1000,

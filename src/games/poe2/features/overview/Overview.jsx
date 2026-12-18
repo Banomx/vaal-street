@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { candidates, finderStore, leagueBosses, rank } from "../finder/finder.js";
-import { opportunities, stale } from "../exchange/roundTrip.js";
+import { fees, opportunities, stale } from "../exchange/roundTrip.js";
 import { conversions } from "../conversions/recipes.js";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
 import { evaluateWatch, sanitizeWatchlist, watchlistStore } from "../watchlist/watchlist.js";
@@ -8,10 +8,44 @@ import { ledgerStore, readLedger, sessionStats } from "../ledger/ledger.js";
 import { fmtPrice, summarizePriceCoverage } from "../bosses/bossProfit.js";
 import SpotlightBoard from "../../../../shared/ui/SpotlightBoard.jsx";
 import ConversionGuide from "../../../../shared/ui/ConversionGuide.jsx";
-import { buildFarmHighlights, currencyPairs } from "./overviewHighlights.js";
+import "./divine-route.css";
+import { buildFarmHighlights, currencyPairs, divineRoute } from "./overviewHighlights.js";
 import { assessExchangeMarket, buildExchangeOverview, buildExchangeRows, buildUnusualActivity, filterExchangeRowsByTurnover } from "../exchange/exchangeDesk.js";
 
 
+function DivineRoute({ pairs, now }) {
+  const route = divineRoute(pairs, now);
+  if (route.reason) return <div className="divine-route unavailable">
+    <strong>Exalted to Divine · Route comparison</strong> {route.reason}
+  </div>;
+
+  const { directCost, viaCost, chaos, saved, cheaper, discount } = route;
+  const format = (n, digits = 0) => n.toLocaleString(undefined, { maximumFractionDigits:digits });
+  const gold = fees["Divine Orb"];
+  const extraGold = chaos * fees["Chaos Orb"];
+  const direct = cheaper === "direct";
+  return <section className="divine-route" aria-label="Routes to one Divine">
+    <div>
+      <span>Cheapest way to buy 1 Divine · latest hour</span>
+      <strong>{!saved ? `Both routes cost ${format(directCost)} Exalted`
+        : direct ? "Trade Exalted directly for Divine" : "Trade Exalted for Chaos, then Divine"}</strong>
+      <span>{saved
+        ? `Save ≈ ${format(saved)} Exalted (${format(discount*100, 1)}%) vs. ${direct ? "going through Chaos" : "buying directly"}`
+        : `Skip Chaos to save ≈ ${format(extraGold)} gold`}</span>
+    </div>
+    <div className={direct ? "cheaper" : ""}>
+      <span>{direct && <b>Cheapest · </b>}1 trade · {format(route.direct, 2)} ex/div avg.</span>
+      <strong>{format(directCost)} Exalted → 1 Divine</strong>
+      <span>≈ {format(gold)} gold</span>
+    </div>
+    <div className={cheaper === "chaos" ? "cheaper" : ""}>
+      <span>{cheaper === "chaos" && <b>Cheapest · </b>}2 trades · {format(route.via, 2)} ex/div avg.</span>
+      <strong>{format(viaCost)} Exalted → {format(chaos)} Chaos → 1 Divine</strong>
+      <span>≈ {format(gold + extraGold)} gold</span>
+    </div>
+    <small>Savings compare whole-orb costs for 1 Divine. Each payment rounds up. Check current offers in-game.</small>
+  </section>;
+}
 
 function sourceText(league, priceData) {
   if (!priceData) return "Loading PoE 2 market prices…";
@@ -145,18 +179,20 @@ export default function Overview({ league, priceData, exchange, history, exchang
     <div className="overview-heading p2ov-head"><div className="p2ov-kicker">Path of Exile 2 · market desk</div>
       <h2>Market overview</h2><p>Track farming costs, boss returns and completed trades in {league}.</p></div>
     <div className="overview-provenance"><SourceStrip>{sourceText(league, priceData)}</SourceStrip></div>
-    <div className="p2-tab-actions">
-      <button className="p2-action" onClick={() => onOpenTab("finder")}>Compare profit per hour →</button>
-      <button className="p2-action" onClick={() => onOpenTab("ledger")}>{sessions.length
-        ? `Farm ledger · ${sessions.length} saved · ${price(sessionStats(sessions).hourly)}/h overall →` : "Track your own farm profit →"}</button>
-      {targets.length > 0 && <strong>{targets.length} watchlist {targets.length === 1 ? "target" : "targets"} met</strong>}
+    {targets.length > 0 && <div className="p2-tab-actions">
+      <strong>{targets.length} watchlist {targets.length === 1 ? "target" : "targets"} met</strong>
       {targets.slice(0,3).map(entry => <button key={entry.name} className="p2-action" onClick={() => onOpenTab("prices", { name: entry.name })}>
         {entry.name} · {price(markets[entry.name].exalted)} ↗</button>)}
-    </div>
+    </div>}
     <ConversionGuide pairs={pairs} label="Direct trades · hourly averages"
       source="Each rate uses completed GGG trades for that pair. At least 10 target orbs must trade in the latest hour."
-      reference={rateSummary} />
+      reference={rateSummary} renderFooter={now => <DivineRoute pairs={pairs} now={now} />} />
     <SpotlightBoard key={league} categories={categories} />
+    {sessions.length > 0 && <div className="p2-tab-actions">
+      <button className="p2-action" onClick={() => onOpenTab("ledger")}>
+        Farm ledger · {sessions.length} saved · {price(sessionStats(sessions).hourly)}/h overall →
+      </button>
+    </div>}
     <details className="overview-health"><summary>Price coverage and assumptions{summary ? ` · ${summary.coverage.priced}/${summary.coverage.total} boss-market items priced` : ""}</summary>
       <p>Boss estimates use saved settings. Profit/hour requires a custom timing profile. Farming pressure compares prices, not returns per map.</p>
       <p>Exchange highlights use at least 1,000 Exalted per leg and 10 units per hour. Missing prices and history remain unknown.</p>

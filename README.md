@@ -6,8 +6,10 @@ Path of Exile 2 market-tools workspace.
 Both games open on an **Overview**. **Currency timing** compares two price
 windows to help decide when to convert. PoE 1 follows the overview window for
 Chaos → Divine. PoE 2 shows Exalted → Divine, Chaos → Divine and Exalted → Chaos
-from direct completed trades. Hover a chart for prices. Open **How to read this**
-for the thresholds and data checks.
+from direct completed trades. The PoE 2 comparison below the charts shows
+the estimated cost of one Divine bought directly or through Chaos, including
+whole-orb rounding and separate gold estimates. Hover a chart for prices.
+Open **How to read this** for the thresholds and data checks.
 
 The spotlight shows three featured categories and a compact queue.
 Each category shows up to three results. One unpinned category

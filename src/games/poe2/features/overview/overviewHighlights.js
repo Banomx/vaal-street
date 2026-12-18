@@ -27,6 +27,35 @@ export function currencyPairs(history, exchange, league) {
   });
 }
 
+// Compare one Divine at the same market hour. The two-hop average uses
+// fractional rates, but the order estimate pays whole orbs on each leg.
+export function divineRoute(pairs, now = Date.now()) {
+  const pair = (from, to) => pairs.find(p => p.from === from && p.to === to);
+  const legs = [pair("Exalted", "Divine"), pair("Exalted", "Chaos"), pair("Chaos", "Divine")];
+  const at = legs[0]?.asOf;
+  if (!Number.isFinite(at) || legs.some(p => p?.asOf !== at))
+    return { reason: "Waiting for all three pairs from the same hour." };
+  if (now-at > 3*3600e3 || at-now > .25*3600e3 || legs.some(p => p.stale))
+    return { reason: "Exchange rates are out of date." };
+  const quotes = legs.map(p => p.points.find(q => q.at === at));
+  if (quotes.some(q => !Number.isFinite(q?.rate) || q.rate <= 0))
+    return { reason: "Missing a trade price for this hour." };
+  if (legs.some(p => p.thin))
+    return { reason: "Too few trades to compare both routes." };
+
+  const [direct, exPerChaos, chaosPerDivine] = quotes.map(q => q.rate);
+  // Remove floating-point noise around exact whole-orb multiples.
+  const whole = n => Math.ceil(n - Number.EPSILON*n);
+  const chaos = whole(chaosPerDivine);
+  if (quotes[1].volume < chaos)
+    return { reason: "Too little Chaos traded to price one Divine." };
+  const directCost = whole(direct), viaCost = whole(exPerChaos * chaos);
+  const saved = Math.abs(viaCost - directCost);
+  return { direct, via: exPerChaos * chaosPerDivine, chaos, directCost, viaCost, saved,
+    cheaper: viaCost === directCost ? "tie" : viaCost < directCost ? "chaos" : "direct",
+    discount: saved / Math.max(directCost, viaCost) };
+}
+
 // Reuse the farm tab's basket, entry alignment and evidence rules. This is
 // relative price pressure, not a yield or profit estimate.
 export function buildFarmHighlights(markets = {}, history = null) {

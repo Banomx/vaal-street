@@ -325,7 +325,9 @@ prevent shared application code from importing either game.
 
 The PoE 2 Overview reuses Profit finder for fully costed bosses within the
 saved entry budget, relative entry costs, steady hourly results, personal
-returns and increases since recording. It shows positive conversions and
+returns and increases since recording. Only reached watchlist targets appear
+between the price source and Currency timing. The Farm ledger summary appears
+below the highlights for leagues with saved sessions. The Overview shows positive conversions and
 exchange estimates when available. It also tracks unusual volume, absolute 24h exchange
 movement, output/entry relative farming movement, mechanic traded value and
 exchange turnover. Currency references are explicitly unranked. It reuses the
@@ -1288,6 +1290,16 @@ signal. PoE 2 reads each direct pair from `exchange-history.json` in the
 selected league. The most recent observation must match the exchange market
 hour with at least ten target units traded. This avoids inferring a direct
 Chaos per Divine quote from two Exalted rates.
+
+PoE 2 also compares the cost of buying one Divine in `divineRoute()` in
+`features/overview/overviewHighlights.js`. It uses the latest market hour
+regardless of the chart window. The indirect average is Exalted per Chaos
+times Chaos per Divine. For the order estimate, round up the Chaos needed,
+then round up its Exalted cost. Round the direct cost up once. Savings use
+the more expensive whole-orb order as the denominator. Gold uses the fee
+table in `exchange/roundTrip.js` and stays separate. Missing, stale or thin
+legs suppress the comparison, as does insufficient Chaos volume for one
+Divine. Completed trades provide no guarantee of a fill at these prices.
 
 `src/shared/data/rateTrend.js` measures units spent per target unit. Windows
 up to 12h use 24h confirmation. Longer windows use 6h. Both moves must reach
