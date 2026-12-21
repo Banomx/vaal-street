@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import GameSwitcher from "../../shared/ui/GameSwitcher.jsx";
 import { AppHeader, AppTabs, SourceStrip, LoadingPanel } from "../../shared/ui/AppShell.jsx";
 import SnapshotNotice from "../../shared/ui/SnapshotNotice.jsx";
+import StockMarket from "./features/stock/StockMarket.jsx";
 import ProfitFinder from "./features/finder/ProfitFinder.jsx";
 import Conversions from "./features/conversions/Conversions.jsx";
 import "./features/finder/profit.css";
@@ -187,6 +188,7 @@ export default function Poe2App({ activeGame, onGameChange }) {
       </AppHeader>
       <AppTabs className="p2-tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>Overview</button>
+        <button className={tab === "stocks" ? "on" : ""} onClick={() => openTab("stocks")}>Stock Market</button>
         <button data-short="P/h" className={tab === "finder" ? "on" : ""} onClick={() => openTab("finder")}>Profit finder</button>
         <button className={tab === "farms" ? "on" : ""} onClick={() => setTab("farms")}>Popular farms</button>
         <button className={tab === "ledger" ? "on" : ""} onClick={() => setTab("ledger")}>Farm ledger</button>
@@ -211,6 +213,8 @@ export default function Poe2App({ activeGame, onGameChange }) {
       {prices !== null && <>
       {tab === "overview" && <Overview league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={priceHistory} exchangeHistory={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary}
         onOpenTab={openTab} />}
+      {tab === "stocks" && <StockMarket key={league} league={league} exchange={exchangeMarkets} history={exchangeHistory}
+        currency={currency} onOpenTab={openTab} />}
       {tab === "finder" && <ProfitFinder key={league} league={league} priceData={prices} currency={currency} rates={rates} onOpenTab={openTab} />}
       {tab === "conversions" && <Conversions key={league} league={league} priceData={prices} exchange={exchangeMarkets} onOpenTab={openTab} />}
       {tab === "ledger" && <FarmLedger key={league} league={league} priceData={prices} currency={currency} rates={rates}

@@ -800,6 +800,37 @@ as Price Tracker rather than maintaining an exchange-only taxonomy. Specific
 GGG tags such as catalysts take precedence over broad structural classes, and
 league mechanics have separate subcategories rather than combined buckets.
 
+PoE 2 **Stock Market** uses the selected league’s `exchange-markets.json`
+market hour and direct pairs from `exchange-history.json`. The ranking lives
+in `features/stock/stockMarket.js`. For Exalted or Chaos, divide the item's
+growth factor by Divine's growth factor in that currency and subtract one.
+Outperformers must appreciate in the chosen currency, beat Divine and gain
+in direct item/Divine trades. Rank by the lower of the latter two gains,
+breaking ties by shared active hours and typical volume. All liquid includes
+unconfirmed items after the shortlist. The six-hour filter checks relative
+performance only.
+
+The default Top 10 view takes up to ten passing items after user filters.
+It counts hours after the baseline with valid quotes on both item markets
+and the Divine benchmark. At least 90% must qualify. On each item market,
+median units and median turnover per usable hour must reach 20 units and
+5 Divines respectively. One hour may contribute at most 25% of observed
+units. The feed provides units, not transaction counts.
+
+Require all three recent hours. Reject endpoint quotes more than 25% from
+their trailing medians (10% at a two-sample baseline). Both the smoothed
+opening and raw closing prices converted to Divines must be within 25% of
+the corresponding direct Divine quotes. Outperformers retains excluded
+items with their first failed check.
+
+A usable hourly rate needs ten item units and a trailing three-hour median
+with the hour itself and at least one prior sample. Require both endpoints,
+75% coverage and no more than three consecutive missing hours. Preserve gaps
+on the chart. The latest item turnover in the chosen currency must cover
+five Divines. Unit prices and volume use the latest unsmoothed trades.
+The tab suppresses rankings after three hours and checks freshness every
+minute. There is no new data feed or stored portfolio.
+
 PoE 2 **Unusual activity** derives candidates from every item in the latest
 completed exchange hour. Item units are summed across its pairs and compared
 with the median of positive observed hourly totals from the preceding 24 hours.

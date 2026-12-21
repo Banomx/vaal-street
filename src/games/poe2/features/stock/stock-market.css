@@ -1,0 +1,91 @@
+.p2-stock {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:14px; container-type:inline-size;
+  color:#f6e8df; font-size:14px; font-variant-numeric:tabular-nums;
+}
+.p2-stock :is(h2,h3,p) { margin:0 }
+.p2-stock > header,.stock-controls,.stock-tools,.stock-summary,.stock-key,.stock-actions,.stock-caption,.stock-empty {
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px;
+}
+.p2-stock > header { justify-content:space-between; padding:6px 0 }
+.p2-stock > header small,.stock-focus > small { font-size:12px; color:#f2b183; text-transform:uppercase; letter-spacing:.1em; font-weight:600 }
+.p2-stock h2 { font-size:34px; margin:4px 0 }
+.p2-stock p,.stock-caption span,.stock-summary,.stock-method { color:#d5bfb0; line-height:1.55 }
+.p2-stock .app-segmented { margin:0 }
+.p2-stock .app-segmented button { padding:7px 13px; font-size:14px; min-height:34px }
+.stock-summary { border-block:1px solid #553126; padding:10px 0; gap:5px 26px; font-size:13px }
+.stock-summary b { margin-right:4px; color:#f8eadd }
+.stock-summary span:last-child { margin-left:auto; color:#cfa890 }
+.stock-tools label { display:flex; align-items:center; gap:6px; cursor:pointer; padding:6px 0 }
+.stock-tools input[type=checkbox] { margin:0; width:16px; height:16px; accent-color:#ae4d43 }
+.stock-tools input[type=search] { margin-left:auto; border:1px solid #744435; background:#130b09; border-radius:6px; color:#fff0dd; min-width:0; padding:10px 12px; font:inherit }
+.stock-tools input::placeholder { color:#c1a08b }
+.stock-anchor { scroll-margin-top:12px }
+.stock-comparison,.stock-ranking,.stock-empty,.stock-method {
+  background:#160e0cf7; border:1px solid #693e30; border-radius:8px;
+}
+.stock-comparison { display:grid; grid-template-columns:minmax(330px, .75fr) minmax(0,1.4fr); background:linear-gradient(112deg,#301a12f7,#160e0dfc 55%); border-top:2px solid #b76e40 }
+.stock-focus { align-self:center; padding:16px 18px }
+.stock-focus h3 { font-size:24px; line-height:1.2; margin:6px 0; overflow-wrap:anywhere }
+.stock-lead { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; color:#e7cdbb }
+.stock-lead strong { font-size:30px }
+.stock-focus p { font-size:13px; margin:4px 0 12px }
+.stock-actions { gap:8px }
+.stock-plot { min-width:0; align-self:center; padding:16px 16px 12px 0 }
+.stock-key { padding-left:22px; margin-bottom:12px; font-size:13px }
+.stock-key span:first-child { color:#8be2bd }
+.stock-key span:nth-child(2) { color:#f2b66f }
+.stock-key b { margin-left:3px }
+.stock-key small { margin-left:auto; color:#d8b8a4; font-size:13px }
+.stock-caption { justify-content:space-between; padding:14px 16px }
+.stock-caption h3 { font-size:18px }
+.stock-caption span,.stock-method { font-size:13px }
+.p2-stock .stock-row {
+  display:grid; grid-template-columns:minmax(0,2.35fr) 1.1fr repeat(4,1fr) 1.08fr; align-items:center; gap:8px;
+  padding:10px 16px; width:100%; text-align:right; font:inherit; font-variant-numeric:tabular-nums;
+  color:inherit; background:none; border:0; border-top:1px solid #42261e; border-radius:0;
+}
+.p2-stock .stock-labels { color:#efbd98; font-size:13px; background:#2b1812 }
+.p2-stock .stock-row > span:first-child { text-align:left }
+.p2-stock button.stock-row { cursor:pointer }
+.p2-stock button.stock-row:hover { background:#271713 }
+.p2-stock button.stock-row[aria-pressed=true] { background:#362017; box-shadow:inset 3px 0 #e2995c }
+.stock-row small { display:block; font-size:12px; color:#c6a592; font-weight:400 }
+.stock-name { display:flex; align-items:center; font-weight:600; overflow-wrap:anywhere; gap:9px }
+.stock-name small { flex:0 0 22px; color:#eab587 }
+.stock-name > span small { margin-top:3px }
+.stock-name small.stock-alert { color:#f2b66f }
+.stock-focus p.stock-evidence { border-top:1px solid #553126; padding-top:8px }
+.stock-evidence b { color:#f6e8df }
+.stock-row small.stock-mobile { display:none }
+.p2-stock .positive { color:#8be2bd }
+.p2-stock .negative { color:#ff9e90 }
+.p2-stock .stock-more { display:block; margin:12px auto }
+.stock-empty,.stock-method { padding:15px 16px }
+.stock-method summary { color:#f1bf99; cursor:pointer }
+.stock-method p { max-width:110ch; margin-top:10px }
+.p2-stock :is(input,button,summary):focus-visible { outline:2px solid #ffc07d; outline-offset:-2px }
+@container (max-width:920px) {
+  .stock-tools input[type=search] { flex:1 1 165px; margin-left:0 }
+  .stock-summary span:last-child,.stock-key small { margin-left:0 }
+  .stock-comparison { grid-template-columns: minmax(0,1fr) }
+  .stock-focus { padding:15px 16px 0 }
+  .stock-plot { padding-right:10px }
+  .stock-key { padding-left:16px }
+  .p2-stock .stock-labels { display:none }
+  .p2-stock button.stock-row { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 6px; text-align:left; align-items:start; padding:14px }
+  .stock-name { grid-column:1/-1; font-size:16px }
+  .stock-row small.stock-mobile { display:block; margin-bottom:3px }
+  .stock-anchor { scroll-margin-top:76px }
+}
+@container (max-width:540px) {
+  .stock-controls,.stock-tools { width:100%; gap:8px 12px }
+  .p2-stock .app-segmented { display:flex; width:100% }
+  .p2-stock .app-segmented button { flex:1 1 auto; padding:8px 5px; font-size:13px }
+  .stock-tools input[type=search] { flex-basis:100% }
+  .stock-tools label { font-size:13px }
+  .stock-caption { gap:5px }
+  .stock-key small { width:100% }
+  .stock-focus h3 { font-size:21px }
+  .stock-actions .p2-action { padding:8px }
+  .p2-stock h2 { font-size:30px }
+}

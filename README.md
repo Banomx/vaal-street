@@ -263,6 +263,14 @@ or mark a session with no loot. Reuse a name to compare strategies, reprice
 drops and enter actual sale proceeds. Drafts and up to 30 sessions per league
 stay in this browser. Popular farms can reuse logged yields with new map costs.
 
+PoE 2 **Stock Market** opens with up to ten items that beat holding Divines
+and traded consistently over 12h, 24h, 48h or 7d. Compare in Exalted or Chaos.
+Review active hours and median units traded per hour, or use **Outperformers**
+to see items excluded by the stricter trading checks. Combine **Omens** and
+**≥ 1 Divine** to check expensive Omens. Choose a row to compare its chart
+with Divine, inspect exchange routes or open the Price tracker watchlist.
+The comparisons use historical trades before costs.
+
 **Profit finder** ranks logs, map plans and priced bosses by your pace and
 budget. Supply a full-run time for bosses without a profile. Overview rotates
 the available shortlists alongside market activity and watchlist targets.
