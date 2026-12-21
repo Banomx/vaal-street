@@ -330,7 +330,12 @@ between the price source and Currency timing. The Farm ledger summary appears
 below the highlights for leagues with saved sessions. The Overview shows positive conversions and
 exchange estimates when available. It also tracks unusual volume, absolute 24h exchange
 movement, output/entry relative farming movement, mechanic traded value and
-exchange turnover. Currency references are explicitly unranked. It reuses the
+exchange turnover. The Stock Market panel takes the first three qualifying
+rows from the default 24h Top 10 in their existing order. It compares in Chaos
+when selected and Exalted otherwise. Both views use `stock/useStockMarket.js`
+to recheck freshness every minute. Empty rankings leave the rotation. The
+panel passes the selected item ID to Stock Market for the same league.
+Currency references are explicitly unranked. The overview reuses the
 native boss, exchange and farming models; `overview/overviewHighlights.js`
 selects the farm shortlists using the same basket, entry alignment and evidence
 rules as Popular farms. Missing history never becomes zero movement. Partial,

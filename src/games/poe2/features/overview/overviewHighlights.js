@@ -3,6 +3,21 @@ import { FAMILY_LABELS, FAMILY_ORDER, mechanicPools } from "../farms/mechanics.j
 import { buildBasketIndex, poolFlow } from "../farms/farmIndex.js";
 import { windowEvidence } from "../../shared/marketWindow.js";
 import { canonicalPairKey, compactQuote, CHAOS_ID, DIVINE_ID, EXALTED_ID } from "../exchange/exchangeDesk.js";
+import { DEFAULT_STOCK_HOURS, stockPercent, topTen } from "../stock/stockMarket.js";
+
+export function stockHighlights(rows, basis, onOpenTab) {
+  const unit = basis === "chaos" ? "Chaos" : "Exalted";
+  return {
+    id: "stocks", title: "Stock Market", action: "Open Stock Market",
+    unit: `${DEFAULT_STOCK_HOURS}h gain vs holding Divine · priced in ${unit}`,
+    ranking: "Top 3 · ranked by the lower of both gains",
+    rows: topTen(rows).slice(0, 3).map(row => ({
+      id: row.itemId, title: row.name, value: stockPercent(row.relative), tone: "gain",
+      evidence: `${row.activeHours}/${DEFAULT_STOCK_HOURS} active hours · ${stockPercent(row.direct)} in direct Divine trades`,
+      open: () => onOpenTab("stocks", row.itemId),
+    })),
+  };
+}
 
 // Read the native pair in each hour. A Divine/Chaos cross-rate derived
 // from Exalted legs can differ materially from completed direct trades.

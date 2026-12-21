@@ -9,7 +9,9 @@ import { fmtPrice, summarizePriceCoverage } from "../bosses/bossProfit.js";
 import SpotlightBoard from "../../../../shared/ui/SpotlightBoard.jsx";
 import ConversionGuide from "../../../../shared/ui/ConversionGuide.jsx";
 import "./divine-route.css";
-import { buildFarmHighlights, currencyPairs, divineRoute } from "./overviewHighlights.js";
+import { buildFarmHighlights, currencyPairs, divineRoute, stockHighlights } from "./overviewHighlights.js";
+import { stockBasis } from "../stock/stockMarket.js";
+import { useStockMarket } from "../stock/useStockMarket.js";
 import { assessExchangeMarket, buildExchangeOverview, buildExchangeRows, buildUnusualActivity, filterExchangeRowsByTurnover } from "../exchange/exchangeDesk.js";
 
 
@@ -77,6 +79,8 @@ export default function Overview({ league, priceData, exchange, history, exchang
 
   const markets = priceData && priceData !== "missing" ? priceData.prices || {} : {};
   const farms = useMemo(() => buildFarmHighlights(markets, history), [priceData, history]);
+  const basis = stockBasis(currency);
+  const stocks = useStockMarket(exchangeHistory, exchange, league, basis);
   const exchangeRows = useMemo(() => filterExchangeRowsByTurnover(buildExchangeRows(exchange, priceData), 1000, { minItemVolume: 10 }), [exchange, priceData]);
   const exchangeSummary = useMemo(() => buildExchangeOverview(exchangeRows, exchangeHistory, { minTurnoverExalted: 1000, limit: 3 }), [exchangeRows, exchangeHistory]);
   const activity = useMemo(() => buildUnusualActivity(exchangeHistory), [exchangeHistory]);
@@ -98,6 +102,7 @@ export default function Overview({ league, priceData, exchange, history, exchang
       evidence:row.source + " · " + unit, open:() => onOpenTab(row.tab,row.target) })),
   });
   const categories = [
+    stockHighlights(stocks.rows, basis, onOpenTab),
     personal("personal","Your best strategies","Repriced loot less recorded costs",summary?.logs || [],r=>r.log.hourly),
     personal("consistent","Consistent income","Trimmed net · ≤25% losses",summary?.steady || [],r=>r.hourly),
     personal("improved","Profit increases","Hourly gain vs saved quotes",summary?.increases || [],r=>r.delta),

@@ -4,6 +4,15 @@ const HOUR = 3600e3;
 const bases = { exalted: EXALTED_ID, chaos: CHAOS_ID };
 const excluded = new Set([DIVINE_ID, EXALTED_ID, CHAOS_ID]);
 
+export const DEFAULT_STOCK_HOURS = 24;
+export const stockBasis = currency => currency === "chaos" ? "chaos" : "exalted";
+
+export function stockPercent(value) {
+  if (value == null) return "—";
+  const digits = Math.abs(value) < .01 ? 2 : 1;
+  return (value > 0 ? "+" : "") + (100 * value).toLocaleString(undefined, { maximumFractionDigits:digits }) + "%";
+}
+
 // Require a real quote in this hour. Smooth the rate with up to two
 // preceding hours so an isolated fill cannot determine the ranking.
 function series(hours, indices, item, quote) {

@@ -59,12 +59,14 @@ export default function Poe2App({ activeGame, onGameChange }) {
   const [currency, setCurrency] = useState("smart");
   const [tab, setTab] = useState("overview");
   const [marketTarget, setMarketTarget] = useState(null);
+  const [stockTarget, setStockTarget] = useState(null);
   const [bossTarget, setBossTarget] = useState(null);
   const [farmTarget, setFarmTarget] = useState(null);
   const [activity, setActivity] = useState("custom");
   const rates = marketRates(prices);
   function openTab(next, target = null) {
     if (next === "bosses") setBossTarget(target);
+    if (next === "stocks") setStockTarget(target && { league, itemId:target });
     if (next === "prices" || next === "exchange") setMarketTarget(target);
     if (next === "farms") setFarmTarget(target);
     if (next === "ledger" && target) setActivity(target);
@@ -214,7 +216,7 @@ export default function Poe2App({ activeGame, onGameChange }) {
       {tab === "overview" && <Overview league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={priceHistory} exchangeHistory={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary}
         onOpenTab={openTab} />}
       {tab === "stocks" && <StockMarket key={league} league={league} exchange={exchangeMarkets} history={exchangeHistory}
-        currency={currency} onOpenTab={openTab} />}
+        initialItemId={stockTarget?.league === league ? stockTarget.itemId : null} currency={currency} onOpenTab={openTab} />}
       {tab === "finder" && <ProfitFinder key={league} league={league} priceData={prices} currency={currency} rates={rates} onOpenTab={openTab} />}
       {tab === "conversions" && <Conversions key={league} league={league} priceData={prices} exchange={exchangeMarkets} onOpenTab={openTab} />}
       {tab === "ledger" && <FarmLedger key={league} league={league} priceData={prices} currency={currency} rates={rates}

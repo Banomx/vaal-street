@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatPriceTimestamp } from "../pricing/priceTimeline.js";
-import { stockMarket, topTen } from "./stockMarket.js";
+import { DEFAULT_STOCK_HOURS, stockBasis, stockPercent as pct, topTen } from "./stockMarket.js";
+import { useStockMarket } from "./useStockMarket.js";
 import "./stock-market.css";
 
 const number = (value, digits = 2) => value.toLocaleString(undefined, { maximumFractionDigits:digits });
-const pct = value => value == null ? "—" : (value > 0 ? "+" : "") + number(100*value, Math.abs(value)<.01 ? 2 : 1) + "%";
 const tone = value => value > 0 ? "positive" : value < 0 ? "negative" : "";
 const price = value => number(value, value < 1 ? 4 : 2);
 const windows = [[12,"12h"],[24,"24h"],[48,"48h"],[168,"7d"]];
@@ -64,28 +64,22 @@ function Comparison({ row, benchmark, unit, period, onOpenTab }) {
   </section>;
 }
 
-export default function StockMarket({ league, exchange, history, currency, onOpenTab }) {
-  const [basis,setBasis] = useState(currency==="chaos" ? "chaos" : "exalted");
-  const [hours,setHours] = useState(24);
+export default function StockMarket({ league, exchange, history, currency, initialItemId, onOpenTab }) {
+  const [basis,setBasis] = useState(stockBasis(currency));
+  const [hours,setHours] = useState(DEFAULT_STOCK_HOURS);
   const [view,setView] = useState("top");
   const [omens,setOmens] = useState(false);
   const [premium,setPremium] = useState(false);
   const [rising,setRising] = useState(false);
   const [query,setQuery] = useState("");
-  const [selected,setSelected] = useState(null);
+  const [selected,setSelected] = useState(initialItemId);
   const [limit,setLimit] = useState(15);
-  const [now,setNow] = useState(Date.now);
   const focus = useRef(null);
-  useEffect(()=>{
-    const timer=setInterval(()=>setNow(Date.now()),60000);
-    return ()=>clearInterval(timer);
-  },[]);
   useEffect(()=>{
     if (currency==="chaos" || currency==="exalted") setBasis(currency);
   },[currency]);
 
-  const report = useMemo(()=>stockMarket(history,exchange,league,basis,hours,now),
-    [history,exchange,league,basis,hours,now]);
+  const report = useStockMarket(history,exchange,league,basis,hours);
   const unit = basis==="chaos" ? "Chaos" : "Exalted";
   const suffix = basis==="chaos" ? "chaos" : "ex";
   const period = hours===168 ? "7d" : hours+"h";

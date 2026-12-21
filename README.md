@@ -265,6 +265,8 @@ stay in this browser. Popular farms can reuse logged yields with new map costs.
 
 PoE 2 **Stock Market** opens with up to ten items that beat holding Divines
 and traded consistently over 12h, 24h, 48h or 7d. Compare in Exalted or Chaos.
+The rotating **Overview** panel shows up to three leaders from the 24h Top 10.
+Select an item, then **Open Stock Market** to see its chart.
 Review active hours and median units traded per hour, or use **Outperformers**
 to see items excluded by the stricter trading checks. Combine **Omens** and
 **≥ 1 Divine** to check expensive Omens. Choose a row to compare its chart

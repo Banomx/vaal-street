@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { stockMarket, topTen } from "../../../src/games/poe2/features/stock/stockMarket.js";
+import { stockBasis, stockMarket, stockPercent, topTen } from "../../../src/games/poe2/features/stock/stockMarket.js";
+import { stockHighlights } from "../../../src/games/poe2/features/overview/overviewHighlights.js";
 import { CHAOS_ID, DIVINE_ID, EXALTED_ID, canonicalPairKey } from "../../../src/games/poe2/features/exchange/exchangeDesk.js";
 
 const HOUR = 3600e3, end = Date.UTC(2026,11,20,20);
@@ -80,4 +81,18 @@ assert.equal(inactive.warning,"Infrequent trading");
 const many = Array.from({length:12},(_,i)=>({...a,itemId:String(i)}));
 assert.deepEqual(topTen([b,...many]),many.slice(0,10),"filter outliers before taking the top ten");
 assert.deepEqual(topTen([c]),[]);
+const source = [b, many[0], c, ...many.slice(1)];
+let destination;
+const panel = stockHighlights(source, stockBasis("smart"), (...args) => { destination = args; });
+assert.deepEqual(panel.rows.map(row => row.id), topTen(source).slice(0,3).map(row => row.itemId));
+assert.match(panel.unit, /24h.*Exalted/);
+assert.equal(panel.rows[0].value, stockPercent(a.relative));
+assert.match(panel.rows[0].evidence, /24\/24 active hours/);
+panel.rows[2].open();
+assert.deepEqual(destination, ["stocks", "2"]);
+assert.equal(stockHighlights(report.rows, "exalted").rows.length, 1, "never pad a short ranking");
+const chaos = stockHighlights(run(history, stockBasis("chaos")).rows, "chaos");
+assert.match(chaos.unit, /Chaos/);
+assert.deepEqual(chaos.rows, []);
+assert.deepEqual(stockHighlights(run(history, "exalted", end+4*HOUR).rows, "exalted").rows, []);
 console.log("Stock Market returns, liquidity, coverage, outliers and top ten passed.");
