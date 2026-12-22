@@ -65,8 +65,22 @@ await writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify({
   ],
 }));
 
-/* The live deployment: one league, one history point — the state a build that
-   could not read the previous deployment leaves behind. */
+// A retained league priced during a digest outage. Its actual quotes are
+// usable even though none of the identities could be resolved at the time.
+const catalogue = Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
+  [`Metadata/Items/Currency/Test${i}`, { name: i ? `Orb ${i}` : "Chaos Orb", item_class: "StackableCurrency" }]));
+const hcQuotes = Object.fromEntries([...Object.values(catalogue).map((item) => item.name), "Mystery"].map((name, i) =>
+  [name, { source: "PoE2Scout", itemId: 100 + i, exalted: 5 + i, observedAt: ago(30) }]));
+const hardcore = {
+  schemaVersion: 2, league: "Hardcore", generatedAt: ago(30), divineExalted: 278, priceSource: "PoE2Scout",
+  prices: hcQuotes, sourcePrices: { poe2Scout: hcQuotes },
+  sources: [{ id: "poe2scout.items", endpointFamily: "scout", url: "https://scout.test", requestedAt: ago(30), ok: true }],
+  metadataCoverage: { total: 10, byName: 0, byPath: 0, ambiguous: 0, unmatched: 10 },
+};
+process.env.REPOE_POE2_ITEMS_URL = "https://repoe.test/base_items.json";
+let dictionaryReads = 0;
+
+/* Runes of Aldur has only one deployed history point. */
 const deployedHistory = {
   schemaVersion: 1,
   generatedAt: ago(1),
@@ -78,9 +92,14 @@ const deployedHistory = {
 
 globalThis.fetch = async (url) => {
   const u = new URL(String(url));
+  if (u.hostname === "repoe.test") { dictionaryReads++; return J(catalogue); }
   if (u.origin !== "https://pages.test") return NOPE();
   const file = u.pathname.replace("/base/data/poe2/", "");
-  if (file === "index.json") return J({ schemaVersion: 1, generatedAt: ago(1), leagues: [{ name: "Runes of Aldur", slug: "runes-of-aldur", group: "current" }] });
+  if (file === "index.json") return J({ schemaVersion: 1, generatedAt: ago(1), leagues: [
+    { name: "Runes of Aldur", slug: "runes-of-aldur", group: "current" },
+    { name: "Hardcore", slug: "hardcore", group: "permanent" },
+  ] });
+  if (file === "hardcore/prices.json") return J(hardcore);
   if (file === "runes-of-aldur/prices.json") {
     /* What the live site actually holds: rows written by an older generator
        that the current gates reject. Reuse can only carry them, so unless they
@@ -147,6 +166,23 @@ ok(index.leagues.every((l) => l.files?.priceHistory === "price-history.json"),
   "every league advertises its file map so the browser can follow it");
 ok(index.schemaVersion === 1, "the index states the schema it was written against");
 
+const checkHardcore = async () => {
+  const snapshot = await read("hardcore", "prices.json");
+  const quote = snapshot.prices["Chaos Orb"];
+  ok(snapshot.metadataCoverage.byName === 9 && snapshot.metadataCoverage.unmatchedNames?.[0] === "Mystery",
+    "coverage reports the recovered names and keeps the genuine unknown");
+  ok(snapshot.generatedAt === hardcore.generatedAt && quote.observedAt === ago(30) && quote.exalted === 5 && quote.itemId === 100,
+    "identity repair preserves timestamps, original price and source ID");
+  ok(quote.identityConfidence === "name" && snapshot.sourcePrices.poe2Scout["Chaos Orb"].metadataPath === "Metadata/Items/Currency/Test0",
+    "selected and per-source prices are identified without upgrading name matches to direct paths");
+  ok(snapshot.sources.length === 2 && snapshot.sources[1].hash && snapshot.sources[1].endpointFamily === "repoe",
+    "repair keeps original source evidence and adds the dictionary hash once");
+  ok(!(await read("quality.json")).checks.some((check) => check.code === "metadata-unresolved"),
+    "recovered coverage clears the quality warning");
+};
+ok(dictionaryReads === 1, "reuse fetches a single dictionary for the missing identities");
+await checkHardcore();
+
 /* A failed fetch must not be laundered into a success by the presence of an old
    local index. Run the real entry point with the network removed. */
 const { code } = await new Promise((resolve) => {
@@ -160,7 +196,8 @@ const { code } = await new Promise((resolve) => {
 });
 ok(code === 1, `a fetch that cannot reach any source must exit non-zero even with a local index present, got ${code}`);
 
-/* Reproduce the deployment failure: three retained leagues, two active feeds. */
+/* Exercise hourly repair independently from code-only reuse. */
+await writeFile(path.join(OUT_DIR, "hardcore", "prices.json"), JSON.stringify(hardcore));
 const beforeRetained = await readFile(path.join(OUT_DIR, "runes-of-aldur", "price-history.json"), "utf8");
 const beforeRetainedPrices = await readFile(path.join(OUT_DIR, "runes-of-aldur", "prices.json"), "utf8");
 await mkdir(path.join(OUT_DIR, "forbidden-rites"), { recursive: true });
@@ -171,6 +208,7 @@ const freshScript = `
   globalThis.fetch = async (url) => {
     const u = new URL(String(url));
     const json = (value) => new Response(JSON.stringify(value), { status: 200 });
+    if (u.hostname === 'repoe.test') return json(${JSON.stringify(catalogue)});
     if (u.hostname === 'poe.ninja' && u.pathname.endsWith('/leagues')) return json(['Forbidden Rites', 'Standard']);
     if (u.hostname === 'poe.ninja' && u.pathname.includes('/exchange/')) return json({ core: { primary: 'divine', rates: { exalted: 400 } }, items: [{ id: 'chaos', name: 'Chaos Orb' }], lines: [{ id: 'chaos', primaryValue: u.searchParams.get('league') === 'Standard' ? .05 : .1, count: 10 }] });
     if (u.hostname === 'poe.ninja') return json({ lines: [] });
@@ -181,9 +219,16 @@ const freshScript = `
 const fresh = await new Promise((resolve) => execFile(process.execPath, ['--input-type=module', '-e', freshScript], {
   cwd: ROOT, env: { ...process.env, POE2_ENTRY: pathToFileURL(path.join(ROOT, 'scripts', 'poe2', 'fetch-data.mjs')).href, DATA_OUT: OUT_DIR, DATA_MODE: 'fetch', PAGES_BASE_URL: '' },
 }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })));
-ok(fresh.code === 0, `fresh fetch retains three leagues instead of failing league-collapse: ${fresh.stderr}`);
+ok(fresh.code === 0, `fresh fetch retains all leagues instead of failing league-collapse: ${fresh.stderr}`);
 const refreshedIndex = await read('index.json');
-ok(refreshedIndex.leagues.length === 3 && new Set(refreshedIndex.leagues.map((l) => l.slug)).size === 3, 'active and retained leagues appear exactly once');
+ok(refreshedIndex.leagues.length === 4 && new Set(refreshedIndex.leagues.map((l) => l.slug)).size === 4, 'active and retained leagues appear exactly once');
+await checkHardcore();
+const standard = await read("standard", "prices.json");
+ok(standard.prices["Chaos Orb"].identityConfidence === "name" && standard.metadataCoverage.byName === 1,
+  "fresh poe.ninja prices keep their identities during a GGG digest outage");
+ok(standard.sources.some((source) => source.endpointFamily === "repoe" && source.ok)
+  && !standard.sources.some((source) => source.endpointFamily === "ggg" && source.ok),
+  "only the dictionary gets credit when the digest is unavailable");
 ok(await readFile(path.join(OUT_DIR, 'runes-of-aldur', 'price-history.json'), 'utf8') === beforeRetained, 'retained league history is byte-for-byte unchanged');
 ok(await readFile(path.join(OUT_DIR, 'runes-of-aldur', 'prices.json'), 'utf8') === beforeRetainedPrices, 'retained league quote and timestamp are unchanged');
 ok((await read('forbidden-rites', 'prices.json')).prices['Chaos Orb'].exalted === 40, 'active challenge league gets its fresh quote');

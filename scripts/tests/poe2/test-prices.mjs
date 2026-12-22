@@ -119,6 +119,27 @@ const ambiguousCoverage = enrichPriceMetadata(ambiguous, {
 assert.equal(ambiguousCoverage.ambiguous, 1, "an ambiguous name match is counted as ambiguous");
 assert.equal(ambiguous.Twin.identityConfidence, "name-ambiguous", "and says so on the entry");
 
+const fragment = "Ancient Crisis Fragment";
+const gem = "Uncut Skill Gem (Level 1)";
+const marketItems = {
+  "Metadata/Items/Pinnacle/PinnacleKey1": { name: fragment, item_class: "PinnacleKey_OLD" },
+  "Metadata/Items/Pinnacle/HiddenKey": { name: fragment, item_class: "HiddenItem" },
+  "Metadata/Items/Pinnacle/BurningMonolithKey1": { name: fragment, item_class: "PinnacleKeyStackable" },
+  "Metadata/Items/Gems/SkillGemUncutQuest1": { name: gem, item_class: "UncutSkillGemStackable" },
+  "Metadata/Items/Gems/SkillGemUncut1": { name: gem, item_class: "UncutSkillGemStackable" },
+};
+for (const items of [marketItems, Object.fromEntries(Object.entries(marketItems).reverse())]) {
+  const quotes = { [fragment]: { exalted: 20 }, [gem]: { exalted: 1 } };
+  const matches = enrichPriceMetadata(quotes, items);
+  assert.equal(matches.byName, 2, "obsolete and quest variants lose to a unique market variant in either order");
+  assert.equal(quotes[fragment].metadataPath, "Metadata/Items/Pinnacle/BurningMonolithKey1");
+  assert.equal(quotes[gem].metadataPath, "Metadata/Items/Gems/SkillGemUncut1");
+  assert.equal(quotes[gem].identityConfidence, "name");
+}
+const explicit = { [fragment]: { itemId: "Metadata/Items/Pinnacle/PinnacleKey1", exalted: 2 } };
+assert.equal(enrichPriceMetadata(explicit, marketItems).byPath, 1);
+assert.equal(explicit[fragment].metadataPath, explicit[fragment].itemId, "a known legacy path beats name inference");
+
 const unmatchedCoverage = enrichPriceMetadata({ Mystery: { exalted: 1, source: "PoE2Scout" } }, {
   "Metadata/Items/Test/Other": { name: "Other" },
 });

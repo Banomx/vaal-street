@@ -135,7 +135,13 @@ async function getJson(url) {
   return fetchResource(url, { headers: HEADERS, timeoutMs: FETCH_TIMEOUT_MS });
 }
 
-export async function fetchGggPoe2({ now = Date.now() } = {}) {
+export function fetchPoe2BaseItems() {
+  return fetchBaseItems(ITEMS_URL, {
+    id: "repoe.poe2.baseItems", headers: HEADERS, timeoutMs: FETCH_TIMEOUT_MS,
+  });
+}
+
+export async function fetchGggPoe2({ now = Date.now(), dictionary } = {}) {
   const current = Math.floor(now / 1000 / HOUR) * HOUR;
   let payload;
   let hour;
@@ -148,9 +154,7 @@ export async function fetchGggPoe2({ now = Date.now() } = {}) {
     } catch (error) { lastError = error; }
   }
   if (!payload) throw lastError || new Error("GGG returned no completed PoE 2 trade digest");
-  const { baseItems, provenance: repoe } = await fetchBaseItems(ITEMS_URL, {
-    id: "repoe.poe2.baseItems", headers: HEADERS, timeoutMs: FETCH_TIMEOUT_MS,
-  });
+  const { baseItems, provenance: repoe } = dictionary ?? await fetchPoe2BaseItems();
   const leagues = [...new Set(payload.markets.map((market) => market.league).filter(Boolean))];
   return {
     hour,

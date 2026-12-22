@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describePriceSources, enrichPriceMetadata, exchangeToPrices, mergePrices, sanitizeCarriedPrices, scoutToPrices, selectTrackedLeagues, slugifyLeague, stashToPrices } from "./prices.mjs";
-import { fetchGggPoe2 } from "./ggg-exchange.mjs";
+import { fetchGggPoe2, fetchPoe2BaseItems } from "./ggg-exchange.mjs";
 import { appendPriceSnapshot, mergePriceHistories } from "./history.mjs";
 import { appendExchangeSnapshot, mergeExchangeHistories } from "./exchange-history.mjs";
 import { divineRate } from "../../src/games/poe2/features/pricing/divineRate.js";
@@ -67,6 +67,38 @@ async function existingLeagueFiles(slug) {
 async function tryGetJson(url) {
   try { return await getJson(url); }
   catch { return null; }
+}
+
+async function loadItemDictionary() {
+  try { return await fetchPoe2BaseItems(); }
+  catch (error) {
+    console.warn(`PoE 2 item dictionary unavailable: ${error.message}`);
+    return null;
+  }
+}
+
+// Only retry snapshots made without a dictionary. Reprocessing an inferred
+// path as a source-supplied path would overstate identity confidence.
+function missingDictionary(snapshot) {
+  const coverage = snapshot?.metadataCoverage;
+  return snapshot?.schemaVersion === POE2_SCHEMA_VERSION
+    && coverage?.total > 0 && coverage.unmatched === coverage.total
+    && !snapshot.sources?.some((source) => source.endpointFamily === "repoe" && source.ok)
+    && Object.values(snapshot.prices || {}).every((entry) => !entry.identityConfidence);
+}
+
+function restoreItemMetadata(snapshot, dictionary) {
+  if (!dictionary || !missingDictionary(snapshot)) return snapshot;
+  const restored = structuredClone(snapshot);
+  const coverage = enrichPriceMetadata(restored.prices, dictionary.baseItems);
+  if (!coverage.byName && !coverage.byPath) return snapshot;
+  for (const prices of Object.values(restored.sourcePrices || {})) {
+    enrichPriceMetadata(prices, dictionary.baseItems);
+  }
+  restored.sources = [...(restored.sources || []), dictionary.provenance];
+  restored.metadataCoverage = coverage;
+  console.log(`${snapshot.league}: restored ${coverage.byName + coverage.byPath}/${coverage.total} item identities from RePoE`);
+  return restored;
 }
 
 /* The checked-in `public/data/poe2` tree is a recovery seed, not scratch: it is
@@ -150,8 +182,9 @@ async function reuseDeployment() {
   }
   if (!staged.length) return false;
 
+  const dictionary = staged.some(({ files }) => missingDictionary(files.prices)) ? await loadItemDictionary() : null;
   for (const { league, files } of staged) {
-    await writeJson(join(OUT, league.slug, LEAGUE_FILES.prices), files.prices);
+    await writeJson(join(OUT, league.slug, LEAGUE_FILES.prices), restoreItemMetadata(files.prices, dictionary));
     await writeJson(join(OUT, league.slug, LEAGUE_FILES.priceHistory), files.priceHistory);
     if (files.markets) await writeJson(join(OUT, league.slug, LEAGUE_FILES.exchangeMarkets), files.markets);
     if (files.exchangeHistory) await writeJson(join(OUT, league.slug, LEAGUE_FILES.exchangeHistory), files.exchangeHistory);
@@ -298,9 +331,16 @@ async function main() {
   const response = await getJson(`${API}/leagues`);
   const names = selectTrackedLeagues(response?.economyLeagues || response?.leagues || response, Number(process.env.POE2_LEAGUE_LIMIT || 2));
   if (!names.length) throw new Error("poe.ninja returned no PoE 2 leagues");
+  // Scout and poe.ninja still need item identities when GGG has no digest.
+  const dictionary = await loadItemDictionary();
   let ggg = { byLeague: {} };
-  try { ggg = await fetchGggPoe2(); }
-  catch (error) { console.warn(`GGG PoE 2 feed unavailable: ${error.message}`); }
+  if (dictionary) {
+    try { ggg = await fetchGggPoe2({ dictionary }); }
+    catch (error) {
+      console.warn(`GGG PoE 2 feed unavailable: ${error.message}`);
+      ggg = { byLeague: {}, baseItems: dictionary.baseItems, sources: [dictionary.provenance] };
+    }
+  }
   const leagues = [];
   for (const name of names) {
     const slug = slugifyLeague(name);
@@ -346,6 +386,10 @@ async function main() {
   const refreshed = new Set(leagues.map((league) => league.slug));
   for (const previous of previousIndex?.leagues || []) {
     if (refreshed.has(previous.slug)) continue;
+    const priceFile = join(OUT, previous.slug, LEAGUE_FILES.prices);
+    const carried = await readJsonFile(priceFile);
+    const restored = restoreItemMetadata(carried, dictionary);
+    if (restored !== carried) await writeJson(priceFile, restored);
     leagues.push({ ...previous, files: await existingLeagueFiles(previous.slug) });
     refreshed.add(previous.slug);
     console.log(`Retained ${previous.name}: existing snapshot and history (not refreshed)`);

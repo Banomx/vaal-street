@@ -401,11 +401,13 @@ data belongs in a database/API.
 
 The PoE 2 pipeline is intentionally separate. `scripts/poe2/fetch-data.mjs`
 writes a normalized current market catalogue and a compact price timeline for
-the active challenge league and Standard. Fresh runs also retain every previous
-manifest entry not refreshed, referencing its existing staged files without
-changing its quotes, timestamps or history. The upstream active-league list is
-not a retirement list; omitting an older league must not trigger `league-collapse`.
-Missing or invalid retained data still fails validation rather than being hidden.
+the active challenge league and Standard. Fresh runs preserve earlier leagues,
+their quotes, observation times and histories. Missing or invalid retained data
+still fails validation. Fresh and reuse runs can repair a retained schema-2
+snapshot when all items were unmatched and it has no successful RePoE source.
+The repair updates selected and per-source item metadata, records the dictionary
+hash and recalculates coverage. If the dictionary is unavailable or resolves no
+items, the original snapshot and its quality warning remain.
 
 The PoE 2 generator uses the selected Divine Orb quote for conversion, falling
 back to the completed trade rate and then a feed rate. When loading older
@@ -444,8 +446,11 @@ marks the snapshot degraded. The league still publishes and remains usable in
 Exalted; Divine conversion appears only after a positive observed rate exists.
 A recorded zero or implausible conversion remains a publication failure.
 Normalization keeps the upstream market family separate from GGG's item class,
-tags, Metadata path, inheritance path, and base type. The RePoE dictionary
-enriches every merged source by Metadata id or base type; poe.ninja's stash
+tags, Metadata path, inheritance path, and base type. RePoE loads independently
+of the GGG trade digest so poe.ninja and PoE2Scout can still identify items
+during an exchange outage. Explicit Metadata paths take precedence. Name
+fallbacks prefer current items over retired, hidden and quest variants, retain
+name-level confidence and report ties as ambiguous. The poe.ninja stash
 category supplies the exact GGG class for uniques. Category browsing is a
 rule-based projection of those fields. Display-name checks are limited to
 distinctions the item class does not encode, such as Reliquary Key versus other

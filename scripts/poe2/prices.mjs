@@ -51,12 +51,15 @@ export function normalizeItemClass(value) {
   return normalizeName(bracketed || text) || null;
 }
 
-/* Name -> metadata, plus the names that are ambiguous.
+// The quest skill gem shares its class with the tradeable gem. Old pinnacle
+// keys also share names with today's stackable fragments. Rank only name
+// fallbacks here, so an explicit Metadata path always wins.
+function nameMatchRank({ itemClass, metadataPath }) {
+  if (itemClass === "QuestItem" || /^Metadata\/Items\/Gems\/SkillGemUncutQuest\d*$/.test(metadataPath)) return 0;
+  if (itemClass === "HiddenItem" || itemClass?.endsWith("_OLD")) return 1;
+  return 2;
+}
 
-   Several Metadata paths can share a display name, so a name match is a weaker
-   identity than a path match and has to be reported as such. Quest and hidden
-   variants lose to the real item; anything still tied is recorded as ambiguous
-   and used only as a last resort, with its confidence stated. */
 function baseItemIndex(baseItems) {
   const byName = new Map();
   const ambiguous = new Set();
@@ -69,10 +72,12 @@ function baseItemIndex(baseItems) {
       inheritsFrom: item.inherits_from || item.inheritsFrom || null,
     };
     const existing = byName.get(item.name);
-    const rank = (value) => value?.itemClass === "QuestItem" ? 0 : value?.itemClass === "HiddenItem" ? 1 : 2;
-    if (!existing) { byName.set(item.name, metadata); continue; }
-    if (rank(metadata) > rank(existing)) { byName.set(item.name, metadata); continue; }
-    if (rank(metadata) === rank(existing)) ambiguous.add(item.name);
+    if (!existing || nameMatchRank(metadata) > nameMatchRank(existing)) {
+      byName.set(item.name, metadata);
+      ambiguous.delete(item.name);
+    } else if (nameMatchRank(metadata) === nameMatchRank(existing)) {
+      ambiguous.add(item.name);
+    }
   }
   return { byName, ambiguous };
 }
