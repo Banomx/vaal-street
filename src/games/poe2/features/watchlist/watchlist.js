@@ -23,13 +23,18 @@ export function evaluateWatch(entry, snapshot, now = Date.now()) {
   const price = quote?.exalted;
   const divisor = entry.unit === "divine" ? snapshot?.divineExalted
     : entry.unit === "chaos" ? snapshot?.prices?.["Chaos Orb"]?.exalted : 1;
-  const at = Date.parse(quote?.marketHour || quote?.observedAt || snapshot?.generatedAt || "");
-  const stale = !Number.isFinite(at) || now - at > 3 * 3600e3 || at > now + 5 * 60e3;
+  const currency = entry.unit === "chaos" ? "Chaos Orb" : entry.unit === "divine" ? "Divine Orb" : null;
+  const observed = q => Date.parse(q?.marketHour || q?.observedAt || snapshot?.generatedAt || "");
+  const times = [observed(quote)];
+  if (currency) times.push(observed(snapshot?.prices?.[currency]));
+  const at = Math.min(...times);
+  const stale = times.some(time => !Number.isFinite(time) || now-time > 3*3600e3 || time > now+5*60e3);
   if (!(Number.isFinite(price) && price > 0 && Number.isFinite(divisor) && divisor > 0)) {
     return { value: null, reached: false, state: "No quote", at };
   }
   const value = price / divisor;
   const reached = entry.target != null && (entry.direction === "above" ? value >= entry.target : value <= entry.target);
-  return { value, at, reached: !stale && reached,
+  const moveToTarget = !stale && !reached && entry.target > 0 ? entry.target/value - 1 : null;
+  return { value, at, moveToTarget, reached: !stale && reached,
     state: stale ? "Stale quote" : entry.target == null ? "Watching" : reached ? "Target met" : "Waiting" };
 }

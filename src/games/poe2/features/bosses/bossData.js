@@ -185,8 +185,8 @@ export const BOSSES = [
   {
     id: "olroth", name: "Olroth, Origin of the Fall", group: "Expedition", location: "Expedition Logbook",
     sourceUrl: "https://www.poe2wiki.net/wiki/Olroth,_Origin_of_the_Fall", rateSummary: "Maxroll rarity estimates",
-    entry: entry(["Expedition Logbook", 1.5]),
-    entryNote: "Estimated access: 1–2 logbooks; the model uses 1.5 as a planning midpoint, not a guaranteed encounter rate. Other area rewards excluded. Use the dry-streak full-cost override for your actual spending.",
+    entry: entry(["Expedition Logbook", 1.5]), saga: "Olroth's Saga",
+    entryNote: "Estimate of 1–2 logbooks per encounter. Use a Saga for targeted access or enter your actual cost. Other area loot excluded.",
     groups: [
       fixed("guaranteed", "Guaranteed", [drop("Shattered Triskelion", 1, ESTIMATE, { note: "Maxroll labels this Always." })]),
       pool("unique", "Boss unique pool", [
@@ -203,8 +203,8 @@ export const BOSSES = [
   {
     id: "uhtred", name: "Uhtred, the Stardrinker", group: "Expedition", location: "Expedition Logbook",
     sourceUrl: "https://www.poe2wiki.net/wiki/Uhtred,_the_Stardrinker", rateSummary: "Maxroll estimates",
-    entry: entry(["Expedition Logbook", 1.5]),
-    entryNote: "Estimated access: 1–2 logbooks; the model uses 1.5 as a planning midpoint, not a guaranteed encounter rate. Other area rewards excluded. Use the dry-streak full-cost override for your actual spending.",
+    entry: entry(["Expedition Logbook", 1.5]), saga: "Uhtred's Saga",
+    entryNote: "Estimate of 1–2 logbooks per encounter. Use a Saga for targeted access or enter your actual cost. Other area loot excluded.",
     groups: [
       pool("unique", "Boss unique pool", [
         estimated("Uhtred's Crest of the Chalice", .50, "Common"), estimated("Uhtred's Chalice", .50, "Common"),
@@ -217,13 +217,14 @@ export const BOSSES = [
           rarity: "Unrated",
           aliases: ["Runeseeker's Call"],
           priceProxy: "Runeseeker's Call",
-          note: "The Rune converts into Runeseeker's Call, whose exchange quote is used as its market value.",
+          note: "A quest item. Include the wand price only if you intend to finish the conversion and sell the result.",
         }),
       ]),
     ],
   },
   {
     id: "medved", name: "Medved, the Fallen Seer", group: "Expedition", location: "Sprawling Jungle",
+    saga: "Medved's Saga",
     sourceUrl: "https://www.poe2wiki.net/wiki/Medved,_the_Fallen_Seer", rateSummary: "Drop model unavailable",
     entry: entry(["Expedition Logbook"]),
     entryNote: "Budget estimate: one logbook. Finding this encounter may need more logbooks; this is not guaranteed access.",

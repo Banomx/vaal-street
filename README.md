@@ -261,7 +261,9 @@ Use **Farm ledger** from Popular farms or Boss profit to log your own runs.
 Enter total minutes and total cost in Exalted, then add drops and quantities
 or mark a session with no loot. Reuse a name to compare strategies, reprice
 drops and enter actual sale proceeds. Drafts and up to 30 sessions per league
-stay in this browser. Popular farms can reuse logged yields with new map costs.
+stay in this browser. The receipts summary counts zero sales and skips blank
+receipts. In **Popular farms**, set a target net per hour to see the loot per
+map you need and the most you can pay for a tablet.
 
 PoE 2 **Stock Market** opens with up to ten items that beat holding Divines
 and traded consistently over 12h, 24h, 48h or 7d. Compare in Exalted or Chaos.
@@ -273,13 +275,21 @@ to see items excluded by the stricter trading checks. Combine **Omens** and
 with Divine, inspect exchange routes or open the Price tracker watchlist.
 The comparisons use historical trades before costs.
 
-**Profit finder** ranks logs, map plans and priced bosses by your pace and
-budget. Supply a full-run time for bosses without a profile. Overview rotates
-the available shortlists alongside market activity and watchlist targets.
+In **Profit finder**, open **Session planner** and enter your budget, playtime
+and full run time for untimed bosses. Compare **Expected net** across logs,
+map plans and bosses, or choose **Boss median net** to rank simulated batches
+and limit the chance of losing money over the whole session. **Review
+assumptions** opens **Boss profit** with the planned kill count. Check the
+entry price that met your target in 75% of simulated batches. For Expedition,
+compare ordinary logbooks with Saga access. Count Uhtred's wand conversion
+only if you plan to complete it and sell the result.
 
-**Conversion profit** compares stacks and reforge recipes. Open the **Exchange**
-round-trip calculator to adjust investment and slippage and inspect historical
-net and estimated gold. Confirm actual orders in game before trading.
+**Conversion profit** shows break-even buy and sell prices for stacks and
+reforge recipes. **Whole Exalted** rounds each side of the stack and offers a
+shortcut to the first profitable quantity within the volume limit.
+In **Exchange**, adjust investment and slippage and choose **Repeated only**
+to find orders that were profitable across most comparable hours at the
+same size. Use **Check in-game orders** to enter both stack totals before trading.
 
 `price-history.json` stores aligned hourly Exalted price series and the matching
 Divine rate. The Price tracker derives groups from the stable metadata, so newly
@@ -297,9 +307,11 @@ for names neither source prices; it never overwrites GGG or poe.ninja data.
 
 PoE 2 **Unusual activity** highlights completed-trade volume spikes against each
 item’s recent baseline. Filter by price direction and rank by volume surge,
-units traded or absolute price change. **Route consistency** in Exchange shows how often the
+units traded or absolute price change. Optionally require three consecutive
+hours of elevated volume. **Route consistency** in Exchange shows how often the
 selected route beat direct Exalted. In **Price tracker**, use **Watch selected
 item** to save league-specific items and optional price targets in your browser.
+Check the distance to each target or view it on the chart in the same currency.
 Targets are checked against loaded snapshots; there are no background notifications.
 
 The PoE 2 **Currency Exchange** tab uses GGG's completed hourly pair graph rather

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
 import { fmtPrice } from "../bosses/bossProfit.js";
-import Watchlist from "../watchlist/Watchlist.jsx";
+import Watchlist, { useWatchlist } from "../watchlist/Watchlist.jsx";
 import MarketBrowser from "../../shared/MarketBrowser.jsx";
 import { marketCategory, marketSubcategory, MARKET_CATEGORIES, MARKET_SUBCATEGORIES } from "./marketCategories.js";
 import { chartSamples } from "./chartSamples.js";
@@ -46,6 +46,10 @@ export default function PriceTracker({ initialName = "", league, priceData, hist
   const evidence = windowEvidence(timeline.points, rangeHours, latestAt);
   const chart = useMemo(() => chartSamples(timeline.points, latestAt), [timeline, latestAt]);
   const values = timeline.points.map(point => point.value);
+  const watchlist = useWatchlist(league);
+  const watch = watchlist.entries.find(entry => entry.name === item && entry.target != null);
+  const onChart = watch && watch.unit === timeline.unit.toLowerCase()
+    && watch.target >= Math.min(...values) && watch.target <= Math.max(...values);
   const current = markets[item];
   const currentCategoryId = marketCategory(item, current);
   const currentCategory = MARKET_CATEGORIES.find(([id]) => id === currentCategoryId)?.[1] || "Other";
@@ -67,7 +71,7 @@ export default function PriceTracker({ initialName = "", league, priceData, hist
         <div><span>PoE 2 market history</span><h2>Price tracker</h2><p>Search a market, compare its range and set a price target for this league.</p></div>
       </header>
 
-      <Watchlist key={league} league={league} item={item} priceData={priceData} onSelect={setItem} />
+      <Watchlist league={league} item={item} priceData={priceData} onSelect={setItem} watchlist={watchlist}/>
       <div className="p2pt-workspace">
         <MarketBrowser names={names} entries={markets} selectedName={item} onSelect={setItem} sticky />
 
@@ -92,6 +96,8 @@ export default function PriceTracker({ initialName = "", league, priceData, hist
         </div>
         {last && <div className="p2pt-observed">
           <span>Low <b>{number(Math.min(...values), 4)}</b> · High <b>{number(Math.max(...values), 4)} {timeline.unit}</b></span>
+          {watch && <span>Target <b>{watch.direction === "above" ? "≥" : "≤"} {number(watch.target,6)} {watch.unit}</b>
+            {!onChart && (watch.unit !== timeline.unit.toLowerCase() ? " · Different currency" : " · Outside range")}</span>}
           <span>{evidence.label}</span>
           <span>Last quote {formatPriceTimestamp(last.at)}</span>
         </div>}
@@ -105,6 +111,8 @@ export default function PriceTracker({ initialName = "", league, priceData, hist
                   padding={{ left: 12, right: 12 }}
                   tickFormatter={(value) => formatPriceTimestamp(value, { axis: true, dateOnly: dateOnlyTicks })} />
                 <YAxis stroke="#806b62" fontSize={11} width={58} tickFormatter={(value) => number(value, value < 10 ? 2 : 0)} domain={["auto", "auto"]} />
+                {onChart && <ReferenceLine y={watch.target} stroke="#8be2bd" strokeDasharray="5 4"
+                  label={{value:"Target", position:"insideTopRight", fill:"#8be2bd", fontSize:12}}/>}
                 {divineAdjusted && <YAxis yAxisId="rate" orientation="right" stroke="#8f7eaf" fontSize={11} width={58} tickFormatter={(value) => number(value, 0)} domain={["auto", "auto"]} />}
                 <Tooltip contentStyle={{ background: "#160e0b", border: "1px solid #63351f", color: "#ead8cf" }}
                   labelFormatter={(value) => formatPriceTimestamp(value)}

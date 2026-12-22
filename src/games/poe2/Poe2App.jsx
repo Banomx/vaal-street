@@ -64,8 +64,8 @@ export default function Poe2App({ activeGame, onGameChange }) {
   const [farmTarget, setFarmTarget] = useState(null);
   const [activity, setActivity] = useState("custom");
   const rates = marketRates(prices);
-  function openTab(next, target = null) {
-    if (next === "bosses") setBossTarget(target);
+  function openTab(next, target = null, runs = null) {
+    if (next === "bosses") setBossTarget({ league, id:target, runs });
     if (next === "stocks") setStockTarget(target && { league, itemId:target });
     if (next === "prices" || next === "exchange") setMarketTarget(target);
     if (next === "farms") setFarmTarget(target);
@@ -218,14 +218,16 @@ export default function Poe2App({ activeGame, onGameChange }) {
       {tab === "stocks" && <StockMarket key={league} league={league} exchange={exchangeMarkets} history={exchangeHistory}
         initialItemId={stockTarget?.league === league ? stockTarget.itemId : null} currency={currency} onOpenTab={openTab} />}
       {tab === "finder" && <ProfitFinder key={league} league={league} priceData={prices} currency={currency} rates={rates} onOpenTab={openTab} />}
-      {tab === "conversions" && <Conversions key={league} league={league} priceData={prices} exchange={exchangeMarkets} onOpenTab={openTab} />}
+      {tab === "conversions" && <Conversions key={league} league={league} priceData={prices} exchange={exchangeMarkets} history={exchangeHistory} onOpenTab={openTab} />}
       {tab === "ledger" && <FarmLedger key={league} league={league} priceData={prices} currency={currency} rates={rates}
         activity={activity} onActivity={setActivity} onPrice={openPrice} />}
       {tab === "farms" && <PopularFarms onLedger={id => openTab("ledger", "farm-" + id)} onPrice={openPrice} initialFamily={farmTarget} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency}
         chaosExalted={rates.chaosExalted} divineExalted={rates.divineExalted} rateSummary={rates.summary} />}
-      {tab === "bosses" && <BossProfit onLedger={id => openTab("ledger", "boss-" + id)} initialBossId={bossTarget} league={league || "Standard"} priceData={prices} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
+      {tab === "bosses" && <BossProfit onLedger={id => openTab("ledger", "boss-" + id)}
+        initialBossId={bossTarget?.id} initialKills={bossTarget?.league === league ? bossTarget.runs : null}
+        league={league || "Standard"} priceData={prices} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
       {tab === "exchange" && <CurrencyExchange onPrice={openPrice} initialItemId={marketTarget?.itemId} league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary} />}
-      {tab === "prices" && <PriceTracker initialName={marketTarget?.name} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency} rateSummary={rates.summary} />}
+      {tab === "prices" && <PriceTracker key={league} initialName={marketTarget?.name} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency} rateSummary={rates.summary} />}
       {tab === "activity" && <UnusualActivity league={league} history={exchangeHistory} onOpenMarket={openTab} />}
       </>}
       {verdict?.level === "notice" && <div className="p2-notices"><SnapshotNotice verdict={verdict} /></div>}

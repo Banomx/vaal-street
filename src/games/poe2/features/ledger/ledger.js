@@ -53,3 +53,14 @@ export function sessionStats(sessions) {
   const net = sessions.reduce((sum, row) => sum + row.net, 0);
   return { net, hourly: minutes > 0 ? net * 60 / minutes : null };
 }
+
+// Compare the same set of sessions on both sides. A recorded zero is a sale
+// result, while a blank receipt tells us nothing about realized profit.
+export function soldStats(sessions) {
+  const sold = sessions.filter(row => valid(row.sold));
+  if (!sold.length) return null;
+  const minutes = sold.reduce((n,row) => n + row.minutes, 0);
+  const net = sold.reduce((n,row) => n + row.sold - row.cost, 0);
+  const difference = net - sessionStats(sold).net;
+  return { count:sold.length, net, hourly:net*60/minutes, difference };
+}

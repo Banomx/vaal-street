@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { ledgerStore, readLedger, sessionStats, valueSession } from "../../../src/games/poe2/features/ledger/ledger.js";
+import { ledgerStore, readLedger, sessionStats, soldStats, valueSession } from "../../../src/games/poe2/features/ledger/ledger.js";
 import { buildPriceTimeline } from "../../../src/games/poe2/features/pricing/priceTimeline.js";
 import { chartSamples } from "../../../src/games/poe2/features/pricing/chartSamples.js";
 
 const draft = { runs: "4", cost: "8", minutes: "30", items: [{ name: "A", qty: "2" }, { name: "B", qty: "1" }] };
 const prices = { A: { exalted: 10 }, B: { exalted: 4 } };
 const session = valueSession(draft, prices);
+assert.equal(soldStats([session]),null);
+assert.deepEqual(soldStats([session,{...session,sold:0},{...session,sold:26,minutes:90}]),
+  {count:2,net:10,hourly:5,difference:-22},"compare only sessions with receipts, including zero sales");
 assert.deepEqual([session.gross, session.net, session.perRun, session.hourly], [24,16,4,32]);
 assert.equal(valueSession(draft, { A: prices.A }).net, null);
 assert.equal(valueSession({ ...draft, cost: "" }, prices).ready, false);

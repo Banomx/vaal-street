@@ -264,7 +264,7 @@ function emptyTimeline() {
   return { points: [], change: null, divineAdjustedChange: null, canDivineAdjust: false };
 }
 
-function exchangeRouteTimelineFromPrepared(prepared, itemId, quoteId, rangeHours) {
+export function exchangeRouteTimelineFromPrepared(prepared, itemId, quoteId, rangeHours) {
   if (!itemId || !quoteId || itemId === quoteId) return emptyTimeline();
   const itemQuoteKey = canonicalPairKey(itemId, quoteId);
   const itemQuoteIndex = prepared.indexByKey.get(itemQuoteKey) ?? -1;
@@ -335,7 +335,7 @@ export function buildExchangeRouteTimeline(history, itemId, quoteId, { rangeHour
   return exchangeRouteTimelineFromPrepared(prepareExchangeHistory(history), itemId, quoteId, rangeHours);
 }
 
-function median(values) {
+export function median(values) {
   const sorted = values.filter(Number.isFinite).sort((left, right) => left - right);
   if (!sorted.length) return null;
   const middle = Math.floor(sorted.length / 2);
@@ -457,7 +457,7 @@ export function findTriangleChecks(exchange, { minTurnoverExalted = 10, minGap =
 
 
 // Only recent hourly observations are compared. A missing pair is unknown, not zero.
-function recentSignalHistory(history, hours) {
+export function recentSignalHistory(history, hours) {
   const prepared = prepareExchangeHistory(history);
   const valid = prepared.snapshots.filter((snapshot) => Number.isFinite(snapshot.atMs))
     .sort((a, b) => a.atMs - b.atMs);
@@ -469,8 +469,9 @@ function recentSignalHistory(history, hours) {
   return { ...prepared, snapshots: [...buckets.values()], latestAt };
 }
 
-export function buildUnusualActivity(history, { minimumMultiple = 2, minimumUnits = 10 } = {}) {
-  const prepared = recentSignalHistory(history, 25);
+export function buildUnusualActivity(history, { minimumMultiple = 2, minimumUnits = 10, sustained = false } = {}) {
+  const duration = sustained ? 3 : 1;
+  const prepared = recentSignalHistory(history, 24 + duration);
   const latestAt = prepared.latestAt;
   const totals = prepared.snapshots.map((snapshot) => {
     const units = new Map();
@@ -485,19 +486,24 @@ export function buildUnusualActivity(history, { minimumMultiple = 2, minimumUnit
     return { at: snapshot.atMs, units };
   });
   const latest = totals.at(-1);
+  // Keep the entire surge out of its own baseline. A missing hour breaks it.
+  const start = latestAt - (duration-1)*3600e3;
+  const prior = totals.filter(h => h.at < start);
+  const recent = totals.filter(h => h.at >= start);
   let evaluated = 0;
   let insufficient = 0;
   const rows = [];
   for (const [itemId, units] of latest?.units || []) {
-    const baselineValues = totals.slice(0, -1).map((hour) => hour.units.get(itemId)).filter((value) => value > 0);
+    const baselineValues = prior.map((hour) => hour.units.get(itemId)).filter((value) => value > 0);
     if (baselineValues.length < 6) { insufficient++; continue; }
     evaluated++;
     const baseline = median(baselineValues);
     const multiple = units / baseline;
-    if (units < minimumUnits || multiple < minimumMultiple) continue;
-    const prices = exchangeTimelineFromPrepared(prepared, itemId, 24).points;
+    if (recent.length !== duration || !recent.every(hour =>
+      hour.units.get(itemId) >= Math.max(minimumUnits, minimumMultiple*baseline))) continue;
+    const prices = exchangeTimelineFromPrepared(prepared, itemId, 23 + duration).points;
     const latestPrice = prices.find((point) => point.at === latestAt)?.price;
-    const earlierPrices = prices.filter((point) => point.at < latestAt).map((point) => point.price);
+    const earlierPrices = prices.filter((point) => point.at < start).map((point) => point.price);
     const priceMedian = earlierPrices.length >= 6 ? median(earlierPrices) : null;
     rows.push({
       itemId, name: history?.items?.[itemId]?.name || itemId.split("/").pop(),

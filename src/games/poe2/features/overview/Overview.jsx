@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { candidates, finderStore, leagueBosses, rank } from "../finder/finder.js";
-import { fees, opportunities, stale } from "../exchange/roundTrip.js";
+import { fees, rankedTrips, stale } from "../exchange/roundTrip.js";
 import { conversions } from "../conversions/recipes.js";
 import { SourceStrip } from "../../../../shared/ui/AppShell.jsx";
 import { evaluateWatch, sanitizeWatchlist, watchlistStore } from "../watchlist/watchlist.js";
@@ -65,7 +65,7 @@ export default function Overview({ league, priceData, exchange, history, exchang
     const bosses = rank(choices.filter(r => r.tab === "bosses"),{ budget:filters.budget ?? "" });
     const logs = choices.filter(r => r.log && r.log.hourly > 0);
     const steady = rank(choices, {mode:"steady",fallback:filters.fallback,budget:filters.budget ?? ""}).filter(r => r.hourly > 0);
-    const ranked = rows.filter(row => bosses.some(b => b.target === row.boss.id))
+    const ranked = bosses.map(b => ({ ...b.model, loss:b.loss }))
       .sort((a, b) => b.net - a.net);
     return {
       logs, steady, budget:filters.budget,
@@ -90,12 +90,14 @@ export default function Overview({ league, priceData, exchange, history, exchang
   const tone = (value) => value > 0 ? "gain" : value < 0 ? "loss" : "";
   const marketTarget = (row) => ({ name: row.name, itemId: row.itemId });
   const activityOld = activity.latestAt != null && Date.now() - activity.latestAt > 3 * 3600e3;
-  const targets = useMemo(() => sanitizeWatchlist(watchlistStore(league).load([]))
-    .filter(entry => evaluateWatch(entry, priceData).reached), [league, priceData]);
+  const watches = useMemo(() => sanitizeWatchlist(watchlistStore(league).load([])), [league]);
+  const targets = watches.filter(entry => evaluateWatch(entry, priceData).reached);
   const sessions = useMemo(() => readLedger(ledgerStore(league).load()).sessions, [league]);
   const pairs = useMemo(() => currencyPairs(exchangeHistory, exchange, league), [exchangeHistory, exchange, league]);
-  const trips = useMemo(() => opportunities(exchangeRows).filter(t => t.net > 0), [exchangeRows]);
-  const recipes = conversions(markets,1,.01).filter(r => r.net > 0);
+  const repeated = useMemo(() => rankedTrips(exchangeRows, exchangeHistory, exchange).filter(t => t.repeated),
+    [exchangeRows, exchangeHistory, exchange]);
+  const trips = stale(exchange?.marketHour) ? [] : repeated;
+  const recipes = conversions(markets,1,.01,true).filter(r => r.net > 0 && r.qualified && !stale(r.hour));
   const personal = (id,title,unit,rows,metric) => ({
     id, title, ranking:title + " · top 3", unit, action:"Compare strategies", open:() => onOpenTab("finder"),
     rows:rows.slice(0,3).map(row => ({ id:row.id,title:row.title,value:price(metric(row))+"/h",tone:"gain",
@@ -110,20 +112,20 @@ export default function Overview({ league, priceData, exchange, history, exchang
       id: "boss", title: summary?.budget ? "Bosses in budget" : "Boss profit", ranking: "Top 3 by estimated net per kill", unit: "Estimated net per kill", action: "Inspect the encounter",
       emptyNote: "No boss has enough entry pricing for a ranked estimate.", open: () => onOpenTab("bosses"),
       rows: (summary?.shortlist || []).map((row) => ({ id: row.boss.id, title: row.boss.name, value: price(row.net), tone: tone(row.net),
-        unit: "Estimated drop value after entry cost", evidence: `${row.estimatedCount ? "Estimated rates" : "Sample rates"} · ${summary.budget ? summary.budget + " ex entry budget" : "Review batch risk in Boss profit"}`,
-        warning: row.allLines.some(line => line.manualRate) ? "Custom drop rates" : null,
+        unit: "Average per kill after entry cost", evidence: `${row.allLines.some(line => line.manualRate) ? "Custom rates" : row.estimatedCount ? "Estimated rates" : "Sample rates"} · ${(100*row.loss).toFixed(1)}% simulated loss per kill`,
+        warning: row.allLines.some(line => line.proxy && !line.excluded) ? "Includes conversion" : row.loss > .5 ? "Most kills lost currency" : null,
         open: () => onOpenTab("bosses", row.boss.id) })),
     },
     {
-      id:"routes",title:"Exchange opportunities",unit:"Estimated net per batch",ranking:"Top 3 by modeled net",action:"Check route & gold",
-      open:()=>onOpenTab("exchange"),rows:trips.slice(0,3).map(t=>({id:t.itemId,title:t.name,value:price(t.net),tone:"gain",
-        evidence:"1,000 ex budget · 1% slippage per leg · before gold",warning:stale(exchange?.marketHour) ? "Historical" : "Verify fills",
+      id:"routes",title:"Exchange opportunities",unit:"24h median net per batch",ranking:"Top 3 repeated routes by median net",action:"Check route & gold",
+      open:()=>onOpenTab("exchange"),rows:trips.slice(0,3).map(t=>({id:t.itemId,title:t.name,value:price(t.medianNet),tone:"gain",
+        evidence:`${t.units} units · ${t.wins}/${t.samples} comparable hours positive · 1,000 ex budget · 1% per leg before gold`,warning:"Verify fills",
         open:()=>onOpenTab("exchange",{itemId:t.itemId})})),
     },
     {
-      id:"recipes",title:"Conversion profit",unit:"Estimated net per output",ranking:"Top 3 after 1% slippage each side",action:"Check recipes",
+      id:"recipes",title:"Conversion profit",unit:"Estimated net per output",ranking:"Top 3 by net with verified volume",action:"Check recipes",
       open:()=>onOpenTab("conversions"),rows:recipes.slice(0,3).map(r=>({id:r.input,title:r.output,value:price(r.net),tone:"gain",
-        evidence:r.qty+" × "+r.input+" · 1% slippage per side",warning:!r.qualified ? "Volume unverified" : stale(r.hour) ? "Historical" : null})),
+        evidence:r.qty+" × "+r.input+" · whole ex · 1% per side · "+r.maxSets+" sets within volume limit"})),
     },
     {
       id:"entry",title:"Lowest relative entry",unit:"Entry as a share of expected loot",ranking:"Lowest 3 cost / gross EV ratios",action:"Review boss costs",

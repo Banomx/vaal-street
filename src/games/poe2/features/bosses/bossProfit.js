@@ -30,7 +30,7 @@ export function makePriceResolver(priceMap = {}, overrides = {}) {
       const direct = exact[name];
       if (direct && variantMatch(direct, line.variant, line.allowBaseVariantPrice)) { found = { name, value: direct }; break; }
       const fuzzy = loose.get(norm(name));
-      if (fuzzy && variantMatch(fuzzy.value, line.variant, line.allowBaseVariantPrice)) { found = fuzzy; break; }
+      if (fuzzy?.value && variantMatch(fuzzy.value, line.variant, line.allowBaseVariantPrice)) { found = fuzzy; break; }
     }
     if (!found) return { found: false, exalted: 0, manual: false, name: item, listingCount: 0 };
     return {
@@ -51,13 +51,19 @@ export function effectiveRate(boss, group, line, rateOverrides = {}) {
   return Math.max(0, Number.isFinite(override) ? override : finite(line.rate));
 }
 
-export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = null, overhead = 0, access = null } = {}) {
-  const entryLines = (boss.entry || []).map((line) => {
+export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = null, overhead = 0, access = null, useSaga = false, includeProxy = false } = {}) {
+  const manualEntry = Number.isFinite(access) && access >= 0;
+  const saga = boss.saga ? resolve(boss.saga) : null;
+  const targeted = !!saga && useSaga;
+  const entry = targeted ? [{ item:"Expedition Logbook", qty:1 }, { item:boss.saga, qty:1 }] : boss.entry || [];
+  const entryLines = entry.map((line) => {
     const price = resolve(line);
     const qty = Math.max(0, finite(line.qty, 1));
     return { ...line, qty, price, value: price.exalted * qty };
   });
-  const manualEntry = Number.isFinite(access) && access >= 0;
+  const book = saga && entryLines[0].price;
+  const sagaCost = book?.found && saga.found ? book.exalted + saga.exalted : null;
+  const entryNote = targeted ? "One Expedition Logbook plus " + boss.saga + " per encounter. Other area loot excluded." : boss.entryNote;
   const entryUnknown = !manualEntry && (!entryLines.length || entryLines.some((line) => line.qty > 0 && !line.price.found));
   const entryCost = manualEntry ? access : entryLines.reduce((sum, line) => sum + line.value, 0);
 
@@ -70,6 +76,8 @@ export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = nu
         : group.kind === "fixed" ? 1 : Math.min(1, rawRate);
       const quantity = group.kind === "fixed" ? rawRate : chance;
       const price = resolve(line);
+      const proxy = !!line.priceProxy && price.name === line.priceProxy && !price.manual;
+      const excluded = proxy && !includeProxy;
       return {
         manualRate: Number.isFinite(rateOverrides[bossDropKey(boss.id, group.id, line)]),
         ...line,
@@ -77,8 +85,8 @@ export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = nu
         rawRate,
         chance,
         quantity,
-        price,
-        value: price.exalted * quantity,
+        price, proxy, excluded,
+        value: excluded ? 0 : price.exalted * quantity,
       };
     });
     const missing = lines.filter((line) => !line.price.found && line.quantity > 0);
@@ -99,7 +107,8 @@ export function computeBoss(boss, resolve, { rateOverrides = {}, ttkSeconds = nu
   const ttk = finite(ttkSeconds) > 0 ? finite(ttkSeconds) : null;
   const runSeconds = ttk ? ttk + overhead : null;
   return {
-    boss, manualEntry, overhead, runSeconds,
+    boss, manualEntry, overhead, runSeconds, targeted, sagaCost, entryNote,
+    logbookCost: book?.found ? book.exalted * boss.entry[0].qty : null,
     groups,
     allLines,
     entryLines,
@@ -120,6 +129,7 @@ export function computeBosses(bosses, priceMap, settings = {}) {
   const profile = (settings.ttkProfiles || []).find((candidate) => candidate.id === settings.activeTtkProfileId);
   return bosses.map((boss) => computeBoss(boss, resolve, {
     ...settings,
+    ...settings.scenarios?.[settings.league + ":" + boss.id],
     ttkSeconds: profile?.times?.[boss.id],
     overhead: profile?.overheads?.[boss.id] || 0,
     access: settings.access?.[settings.league + ":" + boss.id],
@@ -184,6 +194,9 @@ export function sanitizeSettings(input = {}) {
   const activeTtkProfileId = ttkProfiles.some((profile) => profile.id === input.activeTtkProfileId)
     ? input.activeTtkProfileId : null;
   return {
+    scenarios: Object.fromEntries(Object.entries(input.scenarios || {})
+      .filter(([,v]) => v?.useSaga === true || v?.includeProxy === true)
+      .map(([key,v]) => [key, { useSaga:v.useSaga === true, includeProxy:v.includeProxy === true }])),
     access: Object.fromEntries(Object.entries(input.access || {}).filter(([,n]) => Number.isFinite(n) && n >= 0)),
     rateOverrides: Object.fromEntries(Object.entries(input.rateOverrides || {})
       .filter(([,n]) => Number.isFinite(n) && n >= 0).map(([key,n]) => [key,Math.min(10,n)])),

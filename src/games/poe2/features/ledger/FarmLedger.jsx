@@ -3,7 +3,7 @@ import { BOSSES } from "../bosses/bossData.js";
 import { fmtPrice } from "../bosses/bossProfit.js";
 import { FAMILY_LABELS, mechanicPools } from "../farms/mechanics.js";
 import { formatPriceTimestamp } from "../pricing/priceTimeline.js";
-import { ITEM_LIMIT, SESSION_LIMIT, ledgerStore, readLedger, sessionStats, valueSession } from "./ledger.js";
+import { ITEM_LIMIT, SESSION_LIMIT, ledgerStore, readLedger, sessionStats, soldStats, valueSession } from "./ledger.js";
 import { reprice } from "./analysis.js";
 import LedgerStats from "./LedgerStats.jsx";
 import "./ledger.css";
@@ -40,6 +40,7 @@ export default function FarmLedger({ league, priceData, currency, rates, activit
   const matches = query.trim() ? names.filter(name => terms.every(term => name.toLowerCase().includes(term))) : suggestions;
   const sessions = sort === "recent" ? book.sessions : [...book.sessions].sort((a,b) => b[sort] - a[sort]);
   const totals = sessionStats(sessions);
+  const sales = soldStats(sessions);
 
   function save(next) {
     setBook(next);
@@ -127,7 +128,10 @@ export default function FarmLedger({ league, priceData, currency, rates, activit
       {error && <p role="alert">Browser storage unavailable. Changes may be lost when leaving this tab.</p>}
       <p>Drafts and up to {SESSION_LIMIT} sessions stay in this browser for {league}. Saved values are fixed in Exalted. Conversions use current rates.</p>
       {removed && <button onClick={() => { save({ ...book, sessions: [...book.sessions, removed].sort((a,b) => b.saved - a.saved) }); setRemoved(null); }}>Undo removal</button>}
-      {sessions.length > 0 && <p className="ledger-total">Combined net <b>{signed(totals.net)}</b> · Across all play time <b>{signed(totals.hourly)}/h</b></p>}
+      {sessions.length > 0 && <p className="ledger-total">Saved estimate <b>{signed(totals.net)}</b> · Across all play time <b>{signed(totals.hourly)}/h</b></p>}
+      {sales ? <p className="ledger-total">Actual sales · {sales.count}/{sessions.length} sessions · Net <b>{signed(sales.net)}</b> · <b>{signed(sales.hourly)}/h</b>
+        {" · "}<b className={sign(sales.difference)}>{signed(sales.difference)}</b> vs the same sessions’ saved estimates</p>
+        : sessions.length > 0 && <p>Open a saved session and enter total sales to see your realized net.</p>}
       {sessions.map(row => {
         const current = reprice(row, prices);
         return <details key={row.saved}>

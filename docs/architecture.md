@@ -327,8 +327,9 @@ The PoE 2 Overview reuses Profit finder for fully costed bosses within the
 saved entry budget, relative entry costs, steady hourly results, personal
 returns and increases since recording. Only reached watchlist targets appear
 between the price source and Currency timing. The Farm ledger summary appears
-below the highlights for leagues with saved sessions. The Overview shows positive conversions and
-exchange estimates when available. It also tracks unusual volume, absolute 24h exchange
+below the highlights for leagues with saved sessions. The Overview highlights
+positive conversions with fresh matched volume and repeated 24h exchange
+routes. It also tracks unusual volume, absolute 24h exchange
 movement, output/entry relative farming movement, mechanic traded value and
 exchange turnover. The Stock Market panel takes the first three qualifying
 rows from the default 24h Top 10 in their existing order. It compares in Chaos
@@ -361,13 +362,18 @@ for the historical chart. Older logs remain comparable at current prices but
 have no historical Divine point or inferred activity. Repricing preserves costs
 and requires every loot quote. Trimmed net removes one highest-priced unit
 per session. Sold net requires actual gross receipts for every grouped log.
+The separate receipts summary uses only sessions with entered proceeds,
+including explicit zeros, for net, hourly net and comparison with estimates.
 
 Profit finder combines repriced strategies, map plans and fully priced boss
 models. League keys `finder.<encoded league>` and `map-costs.<encoded league>`
 hold filters and inputs. Planned costs replace recorded costs. Divide total
-tablet cost by covered maps, then add waystone and extra cost per map. A blank
+tablet cost by covered maps for the per-map estimate. Profit finder buys whole
+tablet sets upfront, adds waystone and extra costs for maps actually run, and
+assigns no resale value to unused coverage at the end of the session. A blank
 tablet price uses the Normal floor. Manual yield and pace are optional when
-the player selects a ledger strategy.
+the player selects a ledger strategy. The hourly target determines required loot
+per map and the tablet price ceiling given projected loot and other map costs.
 
 The finder divides run time by the speed multiplier and limits whole runs by
 both playtime and upfront budget. Steady mode requires at most 25% losses and
@@ -375,6 +381,11 @@ ranks trimmed hourly net. Jackpot mode sorts by the removed contribution per
 hour. Boss loss estimates use 4,000 simulated single kills. Ledger loss rates
 count negative repriced sessions and need three logs. Manual plans have no
 observed risk. A user-entered fallback time applies only to untimed bosses.
+
+Session planner ranks whole runs by expected total net without reinvesting
+loot. Boss median mode ranks only batches of 1–200 successful kills and
+applies the loss filter to the batch. Opening Boss profit carries over the
+kill count. Map and ledger plans do not simulate drop probabilities.
 
 PoE 1 feature folders are `bosses`, `delve`, `gems`, `mechanics`, `overview`, `pricing`, and
 `strategies`. A feature keeps its React view, pure calculation layer, and
@@ -471,9 +482,10 @@ sharing a misleading generic table while leaving guaranteed pools unchanged.
 External PoE 2 requests use a bounded timeout so one slow optional source cannot
 stall the scheduled snapshot. Missing market items are listed and count as zero EV until the pipeline
 or a league-scoped manual price supplies a quote. The snapshot job logs the same
-coverage after each league refresh. A deterministic conversion may declare a
-price proxy in the curated line: Depleted Mana Rune uses the exchange quote for
-Runeseeker's Call. Megalomaniac's two- and three-notable variants deliberately
+coverage after each league refresh. The [Runeseeker's Call](https://www.poe2wiki.net/wiki/Runeseeker%27s_Call)
+quote for Depleted Mana Rune is opt-in. Exclude that conversion from expected
+value and simulated loot unless selected. An explicit rune price takes
+precedence. Megalomaniac's two- and three-notable variants deliberately
 use poe.ninja's normal item quote as a conservative floor and carry a Gamble
 warning because valuable notable combinations can sell far above that floor.
 PoE 2 Boss profit divides net by custom kill time plus optional preparation
@@ -482,23 +494,40 @@ including an explicit zero for free access. A full cost replaces all entry
 lines. Prices and full costs are league-scoped. Profiles and rate edits are
 game-scoped. Missing drop prices suppress simulations and finder rankings.
 
-`bosses/risk.js` uses a seeded sequence for 6,000 batches at each of 10, 20,
-25, 50 and 100 kills. Pools draw one result, extras roll independently and
+`bosses/risk.js` uses a seeded sequence for 6,000 batches at a selected size
+of 1–200 kills or the standard comparison sizes of 10, 20, 25, 50 and 100.
+Pools draw one result, extras roll independently and
 fractional fixed quantities roll the fractional copy. Batch profit assumes
 successful independent kills, fixed prices and no incidental loot. Mean net
 is analytical. The jackpot-free estimate removes the largest expected
-contributor with a positive chance up to 10%.
+contributor with a positive chance up to 10%. The 75% entry ceiling uses
+the lower quartile of gross loot per kill across simulated batches minus
+the requested net per kill, rounded down to hundredths of an Exalted.
 
 `conversions/recipes.js` covers [reforges](https://poe2db.tw/us/Reforging_Bench),
 [shards](https://www.poe2wiki.net/wiki/Currency_Item) and
 [splinters](https://www.poe2wiki.net/wiki/Splinter). Recheck ratios and the
 Genesis Tree step on league changes. Each recipe requires both quotes. The
-volume filter caps size at 10% of matched hourly units on both sides.
+volume filter caps size at 10% of units on each side in the same fresh hour.
+Break-even quotes vary one side at a time with slippage applied to both.
+Whole Exalted mode defaults on and rounds costs up and proceeds down per
+batch. Search up to 10,000 sets within the volume limit for the first
+positive integer return. Overview uses one set with whole-orb rounding.
 
 `exchange/roundTrip.js` compares Exalted, Chaos and Divine routes with at
 least 1,000 ex turnover, 10 units and a high/low ratio up to two. The model
 limits participation to 10%, applies slippage on each conversion and rounds
 payments up and receipts down. Missing or disqualified hours break the chart.
+Find the largest positive whole-orb net within the size cap, preferring
+smaller orders on ties. Stop scanning smaller quantities when the unrounded
+spread cannot match the best net. Hold the route, quantity, budget and
+slippage fixed across hourly samples. Unaffordable hours are gaps.
+The order checker takes final stack totals from the player, applying
+slippage only to any remaining currency conversions.
+History must match the league and latest exchange hour. Repeated routes need
+positive net in the latest hour, at least six comparable hours covering at
+least half the window, and positive net in at least 75% of comparable hours.
+Rank these by median net before the other routes ranked by latest net.
 The [gold table](https://poe2db.tw/us/Currency_Exchange) estimates requested
 units separately from Exalted profit. Unknown fees suppress the gold total.
 All calculations run against existing snapshots in the browser.
@@ -565,10 +594,12 @@ unknown; a logbook price never replaces one. All entry timelines use
 `tabletFamilyTimeline` and its Normal-tablet compatibility checks. Logbooks
 remain in Expedition's output basket, while the entry side tracks tablets.
 
-Olroth and Uhtred budget 1.5 Expedition Logbooks per kill (the user-supplied
-1–2 logbook range, not a measured spawn rate) through
-`bosses/bossData.js`. Their net EV subtracts the market quote or the user's
-manual entry-price override. Other area rewards are excluded from boss EV.
+Olroth and Uhtred default to a planning estimate of 1.5 Expedition Logbooks
+per kill. Players can switch Olroth, Uhtred and Medved to one logbook plus
+the corresponding [Saga](https://www.poe2wiki.net/wiki/Expedition_Logbook).
+The boss-profit store keys entry and conversion choices by league and boss.
+Missing Saga quotes block targeted estimates. Manual entry costs take
+precedence. Other area rewards are excluded from boss EV.
 Medved and Styrn budget one logbook and warn that more may be needed. Medved
 has no drop model yet, so gross/net EV remain unknown. The Aberration charges
 The Triskelion Reforged and notes the Olroth kill prerequisite; preceding
@@ -841,6 +872,8 @@ completed exchange hour. Item units are summed across its pairs and compared
 with the median of positive observed hourly totals from the preceding 24 hours.
 At least six baseline hours are required; missing pairs are unknown, never zero.
 The default filters are 2x typical units and at least 10 units in the latest hour.
+The optional three-hour filter tests both thresholds in each consecutive hour
+against the same baseline ending before the first hour. Gaps break the streak.
 Price context compares the latest normalized price with its earlier median when
 at least six earlier price samples exist. Low unit baselines and stale history
 are labelled explicitly. Chart and route actions open the selected item.
@@ -859,8 +892,9 @@ The Price tracker **Watchlist** saves up to 100 item names per league through
 createJsonStore, with feature key watchlist.<encoded league> and game poe2.
 Optional inclusive above/below targets use an explicitly selected Exalted,
 Chaos or Divine unit, independent of chart display currency. Currency changes
-clear the old target. Targets are evaluated against the loaded price snapshot;
-missing quotes and quotes older than three hours cannot trigger them. Lists are
+clear the old target. Target lines appear within the observed price range in
+the target currency. Recheck freshness every minute. Missing or stale item or
+conversion quotes suppress target distance and triggers after three hours. Lists are
 browser-local, with a visible warning when storage fails, and do not send
 background notifications. No additional feed access or data files are needed.
 

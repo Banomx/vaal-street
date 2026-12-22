@@ -122,7 +122,7 @@ function Money({ value, currency, divineExalted, chaosExalted, signed = false })
   return <span className={value < 0 ? "loss" : value > 0 ? "gain" : ""}>{signed ? `${value >= 0 ? "+" : "−"}${text}` : text}</span>;
 }
 
-export default function BossProfit({ onLedger, initialBossId, league, priceData, currency, chaosExalted, rateSummary }) {
+export default function BossProfit({ onLedger, initialBossId, initialKills, league, priceData, currency, chaosExalted, rateSummary }) {
   const [settings, setSettings] = useState(() => sanitizeSettings(settingsStore.load({})));
   const [selectedId, setSelectedId] = useState(() => BOSSES.some(boss => boss.id === initialBossId) ? initialBossId : BOSSES[0].id);
   const [search, setSearch] = useState("");
@@ -141,7 +141,8 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
   const rows = useMemo(() => computeBosses(BOSSES, priceMap, { ...settings, league, priceOverrides: leaguePriceOverrides }), [priceMap, settings, leaguePriceOverrides, league]);
   const activeProfile = settings.ttkProfiles.find((profile) => profile.id === settings.activeTtkProfileId) || null;
   const priceCoverage = useMemo(() => summarizePriceCoverage(rows), [rows]);
-  const overrideCount = Object.keys(settings.access).length + Object.keys(settings.rateOverrides).length + Object.keys(settings.priceOverrides).length;
+  const overrideCount = Object.keys(settings.access).length + Object.keys(settings.rateOverrides).length
+    + Object.keys(settings.priceOverrides).length + Object.keys(settings.scenarios).length;
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -175,6 +176,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
   });
   const clearOverrides = () => setSettings((current) => sanitizeSettings({
     ...current,
+    scenarios: {},
     access: {},
     rateOverrides: {},
     priceOverrides: {},
@@ -218,7 +220,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
       <section className="p2-override-bar">
         <span>{overrideCount ? `${overrideCount} manual override${overrideCount === 1 ? "" : "s"} active` : "Using market prices and source rates"}</span>
         <button onClick={clearOverrides} disabled={!overrideCount}
-          title="Reset all manual rates, entry costs and item prices across leagues. Saved TTK profiles are kept.">Reset overrides</button>
+          title="Reset rates, entry costs, item prices and scenarios across leagues. Saved TTK profiles are kept.">Reset overrides</button>
       </section>
 
       {priceData !== null && <section className={`p2-price-coverage ${priceCoverage.missing.length ? "warning" : "complete"}`}>
@@ -318,6 +320,13 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
           {selected && <BossDetail key={league + selected.boss.id} onAccess={(id, value) => setSettings(current => sanitizeSettings({
             ...current, access: { ...current.access, [league + ":" + id]: value },
           }))} onOverhead={(id, value) => updateProfile(p => ({ ...p, overheads: { ...p.overheads, [id]: value } }))} onLedger={onLedger} row={selected} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} activeProfile={activeProfile}
+            initialKills={selected.boss.id === initialBossId ? initialKills : null}
+            onScenario={patch => {
+              const key = league + ":" + selected.boss.id;
+              setSelectedId(selected.boss.id);
+              setSettings(current => sanitizeSettings({ ...current,
+                scenarios: { ...current.scenarios, [key]: { ...current.scenarios[key], ...patch } } }));
+            }}
             onTtk={setTtk} onRate={setRate} onPrice={setPrice} />}
         </div>
       </section>
@@ -325,7 +334,7 @@ export default function BossProfit({ onLedger, initialBossId, league, priceData,
   );
 }
 
-function BossDetail({ onAccess, onOverhead, onLedger, row, currency, divineExalted, chaosExalted, activeProfile, onTtk, onRate, onPrice }) {
+function BossDetail({ onAccess, onOverhead, onLedger, initialKills, row, currency, divineExalted, chaosExalted, activeProfile, onTtk, onRate, onPrice, onScenario }) {
   const { boss } = row;
   return (
     <section className="p2-boss-detail">
@@ -334,7 +343,7 @@ function BossDetail({ onAccess, onOverhead, onLedger, row, currency, divineExalt
         <a href={boss.sourceUrl} target="_blank" rel="noreferrer">Open drop source ↗</a>
       </header>
       <div className="p2-ev-cards">
-        <div><small>ENTRY COST</small><strong>{row.entryUnknown ? "set cost" : <Money value={row.entryCost} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />}</strong><p>{row.manualEntry ? "Manual total" : boss.entryNote || (row.entryLines.length ? "tradeable encounter items" : "no fixed entry item")}</p></div>
+        <div><small>ENTRY COST</small><strong>{row.entryUnknown ? "set cost" : <Money value={row.entryCost} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />}</strong><p>{row.manualEntry ? "Manual total" : row.entryNote || (row.entryLines.length ? "tradeable encounter items" : "no fixed entry item")}</p></div>
         <div><small>GROSS EV / KILL</small><strong><Money value={row.gross} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} /></strong><p>{row.allLines.length ? "priced drops before entry" : "Drop table not yet available"}</p></div>
         <div><small>NET EV / KILL</small><strong><Money value={row.net} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed /></strong><p>{row.net == null ? row.allLines.length ? "waiting for every entry price" : "Drop table not yet available" : "gross EV minus entry"}</p></div>
         <div><small>PROFIT / HOUR</small><strong>{row.ttkSeconds ? <Money value={row.profitPerHour} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} signed /> : "set TTK"}</strong><p>{row.ttkSeconds ? `${fmtTime(row.runSeconds)} incl. setup` : "no default timing assumption"}</p></div>
@@ -352,7 +361,7 @@ function BossDetail({ onAccess, onOverhead, onLedger, row, currency, divineExalt
         </> : <span>Select or create a custom TTK profile above to add a kill time. No default time is assumed.</span>}
       </div>
 
-      <BossRisk row={row} onAccess={onAccess} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />
+      <BossRisk row={row} initialKills={initialKills} onAccess={onAccess} onScenario={onScenario} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />
       {!!row.entryLines.length && <div className="p2-entry-lines"><strong>Encounter entry</strong>{row.entryLines.map((line) => (
         <span key={line.item}>{line.qty}× {line.item}
           <PriceEditor line={line} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} onCommit={(value) => onPrice(line.item, value)} />
@@ -379,13 +388,13 @@ function BossDetail({ onAccess, onOverhead, onLedger, row, currency, divineExalt
                   {line.note && !line.gamble && <span className="p2-info" title={line.note}>i</span>}
                   {line.gamble && <span className="p2-gamble" title={line.note}>Gamble</span>}
                   {line.rarity && <small className="p2-rarity">{line.rarity}</small>}
-                  {line.priceProxy && <small className="p2-price-proxy">priced as {line.priceProxy}</small>}
+                  {line.proxy && <small className="p2-price-proxy">Conversion value · {line.priceProxy}</small>}
                 </td>
                 <td className="right">{group.kind === "fixed"
                   ? `${line.quantity.toFixed(line.quantity % 1 ? 1 : 0)}×`
                   : <RateInput max={group.kind === "independent" ? 100 : 1000} value={line.rawRate} onCommit={(value) => onRate(line.key, value)} />}</td>
                 <td className="right"><PriceEditor line={line} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} onCommit={(value) => onPrice(line.item, value)} /></td>
-                <td className="right"><Money value={line.value} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} /></td>
+                <td className="right">{line.excluded ? "Excluded" : <Money value={line.value} currency={currency} divineExalted={divineExalted} chaosExalted={chaosExalted} />}</td>
               </tr>
             ))}</tbody>
           </table></div>

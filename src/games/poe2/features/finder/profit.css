@@ -5,6 +5,8 @@
 .p2-profit>header p,.p2-root .p2-plan p { color:#d5bfb1; font-size:13px; line-height:1.55; margin:6px 0 }
 .p2-root .p2-plan { min-width:0; border:1px solid #63392e; border-radius:9px; background:#160e0cf7; padding:16px 18px; font-size:14px; color:#f4e3d5; font-variant-numeric:tabular-nums }
 .p2-root .p2-plan summary { cursor:pointer; font-weight:600; color:#ffd7b1 }
+.p2-root .order-check { border-block:1px solid #553322; margin:12px 0; padding:12px 0 }
+.p2-root .plan-switch button:disabled { opacity:.58; cursor:default }
 .p2-root .p2-plan h3 { font-size:19px; margin:0; overflow-wrap:anywhere; color:#fcecdf }
 .p2-root .plan-title,.plan-switch,.plan-hero { display:flex; flex-wrap:wrap; align-items:center; gap:9px }
 .p2-root .plan-title { justify-content:space-between; margin-bottom:10px }
@@ -12,7 +14,7 @@
 .p2-root .p2-plan a { color:#f8c79f }
 .p2-root .plan-inputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:12px; align-items:end; margin:14px 0 }
 .p2-root .plan-inputs label,.plan-inputs small { display:grid; min-width:0; gap:6px; color:#e7cdc0; font-size:13px }
-.p2-root label.plan-check { display:flex; align-items:center; min-height:40px }
+.p2-root label.plan-check { display:flex; align-items:center; min-height:40px; gap:8px; line-height:1.45 }
 .p2-root .plan-inputs :is(select,input:not([type=checkbox])),.p2-root .plan-switch button {
   min-width:0; padding:10px; border-radius:5px; background:#100b09; border:1px solid #704438; color:#fff1df; font:inherit; font-size:14px }
 .p2-root .plan-inputs :is(select,input:not([type=checkbox])) { width:100% }
@@ -31,6 +33,28 @@
 .p2-root .p2-plan tbody tr:hover { background:#271510 }
 .p2-root .p2-plan .up { color:#91dbac }
 .p2-root .p2-plan .down { color:#ffa090 }
+.p2-outlook { border-top:1px solid #69402f; padding:16px 0 6px; margin-top:14px }
+.outlook-values { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
+.outlook-values span,.outlook-key { color:#e7cdc0; font-size:13px }
+.outlook-values strong { display:block; font-size:clamp(17px,1.6vw,23px); margin-top:5px; overflow-wrap:anywhere }
+.outlook-bar { display:flex; background:#ccae7e; height:9px; border-radius:4px; overflow:hidden; margin:16px 0 7px }
+.outlook-bar i:first-child { background:#d56d58 }
+.outlook-bar i:last-child { background:#72c6a7 }
+.outlook-key { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px; margin-bottom:12px }
+.p2-root .session-plan { background:linear-gradient(112deg,#301a14,#170e0b 70%); border-color:#945536 }
+.p2-root .session-plan .plan-title>span { text-transform:uppercase; font-weight:700; letter-spacing:.1em; color:#efaa80 }
+.p2-root .session-plan .plan-inputs { grid-template-columns:minmax(220px,2fr) 1fr 1fr 1fr }
+.p2-root .session-plan .plan-inputs strong { line-height:1.9; overflow-wrap:anywhere }
+@media(min-width:950px) and (max-width:1530px) {
+  .p2-root .finder-filters .plan-inputs { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media(max-width:850px) {
+  .outlook-values,.p2-root .session-plan .plan-inputs { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .session-plan .plan-inputs label { grid-column:1/-1 }
+}
+@media(min-width:520px) and (max-width:850px) {
+  .p2-root .session-plan .plan-inputs { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
 .p2-root .p2-boss-detail>.p2-plan { margin:10px 15px }
 .p2-root .p2pf-card>.p2-plan { margin:10px 0; padding:12px }
 .p2-root .p2-plan .p2-text-link { color:#f6cbac; padding:0; border:0; background:none; cursor:pointer; font:inherit }
