@@ -49,7 +49,7 @@ import {
 } from "../../src/games/poe1/catalogue/catalogue.js";
 import { threadMetadataSource, withThreadMetadata } from "./threadMetadata.mjs";
 import { retainLeague } from "./retainLeague.mjs";
-import { usesThreads } from "../../src/games/poe1/leagueRules.js";
+import { isPermanentLeague, usesThreads } from "../../src/games/poe1/leagueRules.js";
 import { classificationCoverage, isGggCategory } from "../../src/games/poe1/catalogue/classify.js";
 import { describeSpreads } from "../../src/games/poe1/features/pricing/priceCheck.js";
 import { fileURLToPath } from "node:url";
@@ -136,6 +136,15 @@ const median = (arr) => {
 };
 
 /* ---------- leagues ---------- */
+function challengePair(leagues) {
+  const current = leagues.filter((l) => l.group === "current" && !isPermanentLeague(l.name));
+  const challenge = current.find((l) => !/^(?:HC|Hardcore|SSF|Ruthless)\s/i.test(l.name));
+  if (!challenge) return [];
+  const hc = current.find((l) => /^(?:HC|Hardcore)\s/i.test(l.name)
+    && l.name.replace(/^(?:HC|Hardcore)\s+/i, "") === challenge.name);
+  return hc ? [challenge, hc] : [challenge];
+}
+
 async function getLeagues() {
   const current = [];
   const previous = [];
@@ -148,19 +157,29 @@ async function getLeagues() {
   // index-state carries the previous ("old") economy leagues, and doubles as
   // a fallback for the current ones
   const b = await tryJson(`${NINJA}/poe1/api/data/index-state`) || await tryJson(`${NINJA}/api/data/getindexstate`);
+  const fallback = (b?.economyLeagues || []).filter((l) => l.name).map((l) => ({
+    name: l.name, params: [l.name, l.url].filter(Boolean), group: "current", start: l.startAt || l.startDate || null,
+  }));
   if (b) {
-    if (!current.length) {
-      for (const l of b.economyLeagues || []) current.push({ name: l.name, params: [l.url, l.name].filter(Boolean), group: "current", start: l.startAt || l.startDate || null });
-    }
     for (const l of b.oldEconomyLeagues || []) {
       previous.push({ name: l.name, params: [l.url, l.name].filter(Boolean), group: "previous", start: l.startAt || l.startDate || null });
     }
     if (previous.length) console.log(`Previous leagues via index-state: ${previous.map((l) => l.name).join(", ")}`);
   }
+  // index-state can already list the matching HC market while the primary
+  // feed is incomplete. Keep the current challenge first for the UI and backfill.
+  const live = [...current, ...fallback];
+  if (!live.length) throw new Error("Could not fetch the current league list from any known endpoint");
+  const ordered = [
+    ...challengePair(live), ...live.filter((l) => isPermanentLeague(l.name)),
+    ...(current.length ? current : fallback), ...previous,
+  ];
   const seen = new Set();
-  const all = [...current, ...previous].filter((l) => (seen.has(l.name) ? false : (seen.add(l.name), true)));
-  if (!all.length) throw new Error("Could not fetch league list from any known endpoint");
-  return all;
+  return ordered.filter((league) => {
+    if (!league || seen.has(league.name)) return false;
+    seen.add(league.name);
+    return true;
+  });
 }
 
 /* Publish the stable key beside the display name.
@@ -981,9 +1000,10 @@ function localHistorySeed(slug, file) {
    prefer the scoped path and retain the old path only as a migration fallback.
    Missing this on even one reader silently restarts that dataset's curve. */
 async function deployedLeagueJson(base, slug, file) {
+  const seed = localHistorySeed(slug, file);
+  if (!base) return seed;
   const deployed = await tryJson(`${base}/data/poe1/${slug}/${file}`)
     ?? await tryJson(`${base}/data/${slug}/${file}`);
-  const seed = localHistorySeed(slug, file);
   return seed ? mergeHistorySeedDocument(file, seed, deployed) : deployed;
 }
 
@@ -1144,7 +1164,6 @@ const LEGACY_SELF_HISTORY = { scarabs: "selfhistory.json" };
 
 async function loadSelfHistory(slug, key) {
   const base = pagesBaseUrl();
-  if (!base) return { points: [] };
   const names = [`${key}-selfhistory.json`, LEGACY_SELF_HISTORY[key]].filter(Boolean);
   const dropNonPositive = !SIGNED_HISTORY_KEYS.has(key);
   for (const name of names) {
@@ -1258,7 +1277,6 @@ async function getGemVariants(lgParams) {
    backfill fetched last week silently slide a week off the axis. */
 async function loadBackfill(slug, key) {
   const base = pagesBaseUrl();
-  if (!base) return null;
   const prev = await deployedLeagueJson(base, slug, `${key}-backfill.json`);
   return (prev && prev.series && Object.keys(prev.series).length) ? prev : null;
 }
@@ -1485,8 +1503,10 @@ async function mirrorExisting() {
   if (idxText) { try { idx = JSON.parse(idxText); } catch { /* fall back to the local index */ } }
   const local = await readJson(path.join(OUT, "index.json"));
   const merged = new Map();
-  for (const league of [...(local?.leagues || []), ...(idx?.leagues || [])]) {
-    if (league?.slug) merged.set(league.slug, { ...merged.get(league.slug), ...league });
+  // The browser opens the first entry. A recovery seed can start with an
+  // old challenge, so keep the published order and append local-only leagues.
+  for (const league of [...(idx?.leagues || []), ...(local?.leagues || [])]) {
+    if (league?.slug && !merged.has(league.slug)) merged.set(league.slug, league);
   }
   if (!merged.size) return false;
 
@@ -1496,7 +1516,7 @@ async function mirrorExisting() {
     const copied = await carryForward(league.slug, LEAGUE_FILES);
     const seeded = await readJson(path.join(OUT, league.slug, "prices.json"));
     if (!copied && !seeded) { console.log(`- ${league.name}: nothing deployed and nothing checked in, dropping`); continue; }
-    kept.push(copied ? { ...league, stale: undefined } : { ...league, stale: true });
+    kept.push(copied ? league : { ...league, stale: true });
     /* Filled in after the history merge below, so the manifest describes the
        tree that is actually published rather than the one mid-restore. */
     console.log(`- ${league.name}: ${copied
@@ -1586,6 +1606,15 @@ async function main() {
 
   const written = [];
   for (const [li, lg] of leagues.entries()) {
+    // At rollover the last published observations belong to the old season.
+    // Never reprice that archive through current-market endpoints.
+    if (lg.group === "previous") {
+      const saved = previousIndex?.leagues?.find((league) => league.slug === slugify(lg.name));
+      if (saved?.files?.prices && saved.files.scarabs && saved.files.sources) {
+        written.push({ ...saved, group: "previous", files: await describeLeagueFiles(path.join(OUT, saved.slug)) });
+        continue;
+      }
+    }
     const metadataCoverage = [];
     const classification = [];
     const ninjaSources = [];
@@ -1614,12 +1643,16 @@ async function main() {
       const ctx = await getExchangeContext(lg.params);
       // Keep the established era when an upstream archive entry drops its start date.
       const priorScarabs = await readJson(path.join(OUT, slugify(lg.name), "scarabs.json"));
-      const threads = usesThreads(lg.name, lg.start)
-        || (Array.isArray(priorScarabs?.items) && priorScarabs.items.length === 0);
+      // Permanent leagues may still trade old scarabs. Probe them every hour
+      // even if the previous hour had none, without making them a prerequisite.
+      const permanent = isPermanentLeague(lg.name);
+      const threads = !permanent && (usesThreads(lg.name, lg.start, lg.group)
+        || (Array.isArray(priorScarabs?.items) && priorScarabs.items.length === 0));
+      const scarabsOptional = threads || permanent;
       const priced = threads ? null : await getScarabPrices(lg.params, ctx?.divisor, watch);
       const source = priced?.source || "ggg";
       const leagueParam = priced?.leagueParam || ctx?.leagueParam || lg.params[0];
-      const exchangeDivineRate = threads
+      const exchangeDivineRate = threads || (permanent && !priced)
         ? (ctx ? adaptExchange(ctx.currency, /./, ctx.divisor)?.exchangeDivineRate : undefined)
         : priced?.exchangeDivineRate;
 
@@ -1630,16 +1663,16 @@ async function main() {
         ? ggg.divineRate
         : (watch?.rate > 0)
         ? watch.rate
-        : ((threads || source === "exchange") && exchangeDivineRate)
+        : ((scarabsOptional || source === "exchange") && exchangeDivineRate)
           ? exchangeDivineRate
-          : await getDivineRate(leagueParam, exchangeDivineRate, threads ? null : 185);
-      if (threads && !rateSane(divineRate)) throw new Error("no usable Divine exchange rate");
+          : await getDivineRate(leagueParam, exchangeDivineRate, scarabsOptional ? null : 185);
+      if (scarabsOptional && !rateSane(divineRate)) throw new Error("no usable Divine exchange rate");
       const mergedScarabs = mergeGggCategory(priced?.items || [], threads ? null : ggg, "scarabs", divineRate);
       const items = mergedScarabs.items;
       const scarabCoverage = enrichFromRepoe(items, baseItems, repoeIndex);
       const scarabClassification = classificationCoverage(items, "scarabs");
       attachStableKeys(items);
-      if (!items.length && !threads) {
+      if (!items.length && !scarabsOptional) {
         // Writing nothing would delete this league from the site and restart
         // every accumulated curve in it. Keep the last good snapshot instead.
         const slug = slugify(lg.name);
@@ -1941,8 +1974,15 @@ async function main() {
      it is far more often one bad response. Retain what it had, flagged, so a
      quiet upstream failure cannot erase a timeline. */
   const fetched = new Set(written.map((league) => league.slug));
+  const pairReady = challengePair(written.filter((league) => !league.stale)).length === 2;
   for (const league of previousIndex?.leagues || []) {
     if (!league?.slug || fetched.has(league.slug)) continue;
+    // The archive list can lag the launch. Require both new markets to have
+    // refreshed before treating an unlisted prior pair as a finished season.
+    if (league.group === "previous" || (pairReady && !isPermanentLeague(league.name))) {
+      written.push({ ...league, group: "previous", files: await describeLeagueFiles(path.join(OUT, league.slug)) });
+      continue;
+    }
     const carried = await carryForward(league.slug, LEAGUE_FILES);
     const seeded = await readJson(path.join(OUT, league.slug, "prices.json"));
     if (!carried && !seeded) { console.log(`- ${league.name}: gone from the source list and nothing left to keep`); continue; }
@@ -1951,14 +1991,16 @@ async function main() {
   }
 
   if (!written.length) throw new Error("No league data could be fetched — aborting so the old deployment stays up.");
-  const fresh = written.filter((league) => !league.stale).length;
-  if (!fresh) throw new Error("Every league is stale — aborting so the old deployment stays up.");
+  const fresh = written.filter((league) => league.group === "current" && !league.stale).length;
+  if (!fresh) {
+    throw new Error("No current league refreshed — keeping the old deployment.");
+  }
   await writeFile(path.join(OUT, "index.json"), JSON.stringify({
     schemaVersion: POE1_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
     leagues: written,
   }));
-  console.log(`Done. Wrote ${written.length} league(s) (${fresh} fresh) to ${OUT}`);
+  console.log(`Done. Wrote ${written.length} league(s) (${fresh} current markets refreshed) to ${OUT}`);
 }
 
 /* Generate into staging, gate the result, and promote only on success.

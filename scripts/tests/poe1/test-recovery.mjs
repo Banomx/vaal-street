@@ -121,8 +121,8 @@ await mkdir(path.join(OUT_DIR, "Hardcore"), { recursive: true });
 await writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify({
   generatedAt: ago(50),
   leagues: [
-    { name: "Allflame", slug: "Allflame", group: "current" },
     { name: "Hardcore", slug: "Hardcore", group: "current" },
+    { name: "Allflame", slug: "Allflame", group: "current" },
   ],
 }));
 await writeFile(path.join(OUT_DIR, "Allflame", "scarabs-selfhistory.json"), JSON.stringify({ points: SEED_POINTS }));
@@ -192,6 +192,7 @@ ok(((await read("Allflame", "scarabs-history.json"))[SCARAB] || []).length === s
   "the plotted curve is rebuilt from the merged points, not carried over from the deployment");
 
 const hardcore = index.leagues.find((l) => l.slug === "Hardcore");
+ok(index.leagues[0].slug === "Allflame", "deployment order wins over the older recovery index on code pushes");
 ok(hardcore, "a league the deployment stopped serving is kept, not silently dropped");
 ok(hardcore?.stale === true, "and it is marked stale rather than passed off as current");
 ok(index.leagues.find((l) => l.slug === "Allflame")?.stale === undefined,

@@ -18,10 +18,13 @@ Pause and Next controls keep inspection predictable. Reduced-motion settings
 start with rotation paused. **Popular farms** shows all ten Thread prices, highest
 price first, with interactive price timelines and rising/falling filters following
 the selected timeframe. Hover or drag to inspect a price; select a graph to expand it.
-Enable
-**Show legacy Scarabs** to compare older leagues.
-Archived family prices and change windows refer to their final stored observation.
-For Umbra and later dated challenge leagues, the overview explains the Threads
+Enable **Show legacy Scarabs** to compare older leagues.
+
+The hourly PoE 1 job follows the current challenge, its Hardcore counterpart,
+Standard and permanent Hardcore. The league selector opens on the current
+challenge. Older seasons keep their closing prices and histories. Standard
+and Hardcore can publish new prices even when no legacy scarabs trade.
+For Umbra and later challenge leagues, the overview explains the Threads
 transition. Scarab tools remain available for older leagues. Boss EV is available
 with a warning that 3.30 encounter and drop assumptions are unverified.
 

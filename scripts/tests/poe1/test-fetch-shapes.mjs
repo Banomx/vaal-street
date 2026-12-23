@@ -44,8 +44,8 @@ const CORE = {
   ],
   rates: { "chaos-orb": CHAOS_IN_PRIMARY, "divine-orb": 130, "exalted-orb": 1 },
 };
-const exchange = (lines) => J({
-  core: CORE,
+const exchange = (lines, divine = CORE.rates["divine-orb"]) => J({
+  core: { ...CORE, rates: { ...CORE.rates, "divine-orb": divine } },
   lines: lines.map(([id, v]) => ({ id, primaryValue: v, sparkline: { data: [1, 2, 3] } })),
 });
 
@@ -408,6 +408,75 @@ for (const key of ["scarabs", "astrolabes", "fossils", "resonators"]) {
 ok(catalogue.categories.every((c) => c.first && !c.added.length && !c.breaking.length),
    "a first run reports no drift rather than inventing it");
 ok(catalogue.categories.find((c) => c.key === "scarabs")?.count > 0, "scarab catalogue counted");
+
+// Both live catalogues omit start dates. At rollover the second feed can
+// already contain the HC counterpart while the primary feed still lacks it.
+const fixtures = globalThis.fetch;
+const oldPrices = await readFile(path.join(OUT_DIR, "Allflame", "prices.json"), "utf8");
+const oldTimeline = await readFile(path.join(OUT_DIR, "Covens", "threads-selfhistory.json"), "utf8");
+const rate = { "Next Season": 301, "Hardcore Next Season": 181, Standard: 704, Hardcore: 240 };
+const priorHour = new Date(Date.now() - 3600e3).toISOString();
+await mkdir(path.join(OUT_DIR, "Hardcore"), { recursive: true });
+await writeFile(path.join(OUT_DIR, "Hardcore", "scarabs-selfhistory.json"), JSON.stringify({
+  points: [{ t: priorHour, values: { "Old Scarab": 9 }, rate: 210 }],
+}));
+// An empty prior snapshot must not turn off future permanent-league scarab checks.
+await mkdir(path.join(OUT_DIR, "Standard"), { recursive: true });
+await writeFile(path.join(OUT_DIR, "Standard", "scarabs.json"), JSON.stringify({ items: [] }));
+process.env.PAGES_BASE_URL = "";
+process.env.GITHUB_REPOSITORY = "";
+let pairReady = false;
+globalThis.fetch = async (url) => {
+  const u = new URL(String(url));
+  if (u.pathname === "/poe1/api/economy/leagues") {
+    if (!pairReady) return J([{ id: "Next Season", name: "Next Season" }]);
+    return J(["Standard", "Next Season", "Hardcore"].map((name) => ({ id: name, name })));
+  }
+  if (u.pathname === "/poe1/api/data/index-state") return J({
+    economyLeagues: pairReady ? Object.keys(rate).map((name) => ({ name })) : [],
+    oldEconomyLeagues: [{ name: "Covens" }],
+  });
+  const league = u.searchParams.get("league");
+  if (u.pathname === "/poe1/api/economy/exchange/current/overview") {
+    const type = u.searchParams.get("type");
+    const divine = rate[league] * CHAOS_IN_PRIMARY;
+    if (type === "Currency") return exchange(EXCHANGE_DATA.Currency.map(([id, value]) => [id, id === "divine-orb" ? divine : value]), divine);
+    if (type === "Scarab" && league === "Hardcore") return exchange([], divine);
+    if (type === "Fragment") return exchange([...EXCHANGE_DATA.Fragment, ["abyss-thread", 0.6]], divine);
+    return exchange(EXCHANGE_DATA[type] || [], divine);
+  }
+  return fixtures(url);
+};
+await import("../../poe1/fetch-data.mjs?partial-launch");
+const partial = JSON.parse(await readFile(path.join(OUT_DIR, "index.json"), "utf8"));
+ok(partial.leagues[0].name === "Next Season"
+  && partial.leagues.find((l) => l.name === "Hardcore Allflame")?.group === "current",
+  "an incomplete launch feed alone cannot retire the prior HC league");
+pairReady = true;
+await import("../../poe1/fetch-data.mjs?rollover");
+const after = JSON.parse(await readFile(path.join(OUT_DIR, "index.json"), "utf8"));
+ok(after.leagues[0].name === "Next Season" && after.leagues[1].name === "Hardcore Next Season",
+   "the current challenge and its HC counterpart stay first after rollover");
+for (const [name, expected] of Object.entries(rate)) {
+  const active = after.leagues.filter((l) => l.name === name);
+  ok(active.length === 1 && active[0].group === "current" && !active[0].stale, `${name} refreshes once`);
+  const dir = path.join(OUT_DIR, active[0].slug);
+  const prices = JSON.parse(await readFile(path.join(dir, "prices.json"), "utf8"));
+  const scarabs = JSON.parse(await readFile(path.join(dir, "scarabs.json"), "utf8"));
+  const points = JSON.parse(await readFile(path.join(dir, "scarabs-selfhistory.json"), "utf8")).points;
+  ok(near(prices.divineRate, expected) && near(points.at(-1)?.rate, expected), `${name} has its own measured rate and history`);
+  if (name === "Hardcore") {
+    ok(points.length === 2 && points[0].t === priorHour && points[0].values["Old Scarab"] === 9
+      && !Object.keys(points[1].values).length, "the current rate extends saved history without repeating old scarab prices");
+  }
+  ok(prices.generatedAt === scarabs.generatedAt && (scarabs.items.length > 0) === (name === "Standard"),
+     `${name} publishes current prices and keeps legacy scarabs only where available`);
+  ok(active[0].files.threads, `${name} publishes its Thread market`);
+}
+ok(["Covens", "Allflame", "Hardcore Allflame"].every((name) => after.leagues.find((l) => l.name === name)?.group === "previous")
+  && await readFile(path.join(OUT_DIR, "Covens", "threads-selfhistory.json"), "utf8") === oldTimeline
+  && await readFile(path.join(OUT_DIR, "Allflame", "prices.json"), "utf8") === oldPrices,
+  "listed and unlisted prior seasons keep their closing prices and history after both new markets refresh");
 
 console.log(`\nprice map: ${Object.keys(P).length} names, chaos=${P["Chaos Orb"]?.c}, divine=${P["Divine Orb"]?.c}c`);
 await rm(OUT_DIR, { recursive: true, force: true });

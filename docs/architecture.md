@@ -1422,15 +1422,23 @@ saved setup cost. `overviewTrends.js` selects sign-filtered movement shortlists;
 levels use the highest three finite values, including negative boss net.
 Thin gem markets are excluded. Missing drop quotes, experimental models and
 unknown history remain visible. Saved setups rank by current cost, not profit.
-PoE 1 league rules recognize Covens, Covens of Umbra and Umbra by name and later challenge leagues by
-their upstream start date. For those leagues the generator skips the dedicated
-scarab market fetch and emits an empty scarab snapshot in the existing format.
-This retains
-the common rate history and lets the broad price map, gems and other categories
-publish independently of scarabs. An existing empty scarab snapshot preserves
-that decision if the feed later omits the start date. Empty scarab results
-still trigger carry-forward for unclassified leagues. Undated permanent leagues
-keep their prior behavior pending confirmation of how their markets migrate.
+The hourly PoE 1 collector reads the current challenge and its Hardcore
+counterpart from poe.ninja, using index-state to fill missing listings for
+that pair, Standard or Hardcore. The challenge pair comes first for the
+league selector and optional history backfill. All four get hourly prices.
+Code-only deployments keep the published order ahead of local recovery seeds.
+At rollover a completed snapshot listed as previous keeps its original quotes
+and timelines. If the archive list lags, an unlisted prior pair moves to
+previous after both new markets refresh. Local runs without a Pages URL read saved histories before
+appending observations.
+
+Covens, Covens of Umbra and Umbra use Threads. A dated challenge uses its
+launch date. An undated challenge in the live list uses Threads, while an
+archive requires evidence from its name, date or existing empty scarab file.
+Permanent leagues probe legacy scarabs every hour. If none are available,
+the scarab snapshot still carries the observed Divine rate and its history,
+with no invented item prices. Publication requires a valid rate and the usual
+price coverage checks.
 The app keeps legacy scarab tools in older leagues and Boss EV available in all
 leagues. Threads-era Boss EV and its overview rankings explicitly flag unverified
 3.30 encounter/drop assumptions; rates, costs and timing remain editable. Older league history and saved setups stay available. Threads
