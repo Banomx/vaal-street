@@ -67,7 +67,7 @@ await writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify({
 
 // A retained league priced during a digest outage. Its actual quotes are
 // usable even though none of the identities could be resolved at the time.
-const catalogue = Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
+const catalogue = Object.fromEntries(Array.from({ length: 24 }, (_, i) =>
   [`Metadata/Items/Currency/Test${i}`, { name: i ? `Orb ${i}` : "Chaos Orb", item_class: "StackableCurrency" }]));
 const hcQuotes = Object.fromEntries([...Object.values(catalogue).map((item) => item.name), "Mystery"].map((name, i) =>
   [name, { source: "PoE2Scout", itemId: 100 + i, exalted: 5 + i, observedAt: ago(30) }]));
@@ -75,7 +75,7 @@ const hardcore = {
   schemaVersion: 2, league: "Hardcore", generatedAt: ago(30), divineExalted: 278, priceSource: "PoE2Scout",
   prices: hcQuotes, sourcePrices: { poe2Scout: hcQuotes },
   sources: [{ id: "poe2scout.items", endpointFamily: "scout", url: "https://scout.test", requestedAt: ago(30), ok: true }],
-  metadataCoverage: { total: 10, byName: 0, byPath: 0, ambiguous: 0, unmatched: 10 },
+  metadataCoverage: { total: 25, byName: 0, byPath: 0, ambiguous: 0, unmatched: 25 },
 };
 process.env.REPOE_POE2_ITEMS_URL = "https://repoe.test/base_items.json";
 let dictionaryReads = 0;
@@ -97,7 +97,7 @@ globalThis.fetch = async (url) => {
   const file = u.pathname.replace("/base/data/poe2/", "");
   if (file === "index.json") return J({ schemaVersion: 1, generatedAt: ago(1), leagues: [
     { name: "Runes of Aldur", slug: "runes-of-aldur", group: "current" },
-    { name: "Hardcore", slug: "hardcore", group: "permanent" },
+    { name: "Hardcore", slug: "hardcore", group: "current" },
   ] });
   if (file === "hardcore/prices.json") return J(hardcore);
   if (file === "runes-of-aldur/prices.json") {
@@ -165,11 +165,12 @@ ok((await read("standard", "prices.json")).prices["Chaos Orb"].exalted === 7,
 ok(index.leagues.every((l) => l.files?.priceHistory === "price-history.json"),
   "every league advertises its file map so the browser can follow it");
 ok(index.schemaVersion === 1, "the index states the schema it was written against");
+ok(index.leagues.find((l) => l.slug === "hardcore")?.group === "permanent", "reuse corrects the old Hardcore grouping");
 
 const checkHardcore = async () => {
   const snapshot = await read("hardcore", "prices.json");
   const quote = snapshot.prices["Chaos Orb"];
-  ok(snapshot.metadataCoverage.byName === 9 && snapshot.metadataCoverage.unmatchedNames?.[0] === "Mystery",
+  ok(snapshot.metadataCoverage.byName === 24 && snapshot.metadataCoverage.unmatchedNames?.[0] === "Mystery",
     "coverage reports the recovered names and keeps the genuine unknown");
   ok(snapshot.generatedAt === hardcore.generatedAt && quote.observedAt === ago(30) && quote.exalted === 5 && quote.itemId === 100,
     "identity repair preserves timestamps, original price and source ID");
@@ -205,21 +206,33 @@ await writeFile(path.join(OUT_DIR, "forbidden-rites", "prices.json"), JSON.strin
 await writeFile(path.join(OUT_DIR, "forbidden-rites", "price-history.json"), JSON.stringify({ ...deployedHistory, league: "Forbidden Rites" }));
 await writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify({ ...index, leagues: [{ name: "Forbidden Rites", slug: "forbidden-rites", group: "current", files: { prices: "prices.json", priceHistory: "price-history.json" } }, ...index.leagues] }));
 const freshScript = `
+  const hc = process.env.HC_FEED;
+  const catalogue = ${JSON.stringify(catalogue)};
   globalThis.fetch = async (url) => {
     const u = new URL(String(url));
     const json = (value) => new Response(JSON.stringify(value), { status: 200 });
-    if (u.hostname === 'repoe.test') return json(${JSON.stringify(catalogue)});
-    if (u.hostname === 'poe.ninja' && u.pathname.endsWith('/leagues')) return json(['Forbidden Rites', 'Standard']);
-    if (u.hostname === 'poe.ninja' && u.pathname.includes('/exchange/')) return json({ core: { primary: 'divine', rates: { exalted: 400 } }, items: [{ id: 'chaos', name: 'Chaos Orb' }], lines: [{ id: 'chaos', primaryValue: u.searchParams.get('league') === 'Standard' ? .05 : .1, count: 10 }] });
+    if (u.hostname === 'repoe.test') return json(catalogue);
+    if (u.hostname === 'poe.ninja' && u.pathname.endsWith('/leagues')) {
+      return json(['HC Forbidden Rites', 'Forbidden Rites', 'Standard', ...(hc === 'absent' ? [] : ['Hardcore'])]);
+    }
+    if (u.hostname === 'poe.ninja' && u.pathname.includes('/exchange/')) {
+      const league = u.searchParams.get('league');
+      const items = Object.values(catalogue).map(({ name }, i) => ({ name, id: String(i) }));
+      const primaryValue = league === 'Hardcore' ? .075 : league === 'Standard' ? .05 : .1;
+      const count = league === 'Hardcore' && hc === 'healthy' ? items.length : 1;
+      return json({ core: { primary: 'divine', rates: { exalted: 400 } }, items,
+        lines: items.slice(0, count).map(({ id }) => ({ id, primaryValue, count: 10 })) });
+    }
     if (u.hostname === 'poe.ninja') return json({ lines: [] });
     return new Response('unavailable', { status: 404 });
   };
   await import(process.env.POE2_ENTRY);
 `;
-const fresh = await new Promise((resolve) => execFile(process.execPath, ['--input-type=module', '-e', freshScript], {
-  cwd: ROOT, env: { ...process.env, POE2_ENTRY: pathToFileURL(path.join(ROOT, 'scripts', 'poe2', 'fetch-data.mjs')).href, DATA_OUT: OUT_DIR, DATA_MODE: 'fetch', PAGES_BASE_URL: '' },
-}, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })));
-ok(fresh.code === 0, `fresh fetch retains all leagues instead of failing league-collapse: ${fresh.stderr}`);
+const refresh = (hc) => promisify(execFile)(process.execPath, ["--input-type=module", "-e", freshScript], {
+  cwd: ROOT, env: { ...process.env, POE2_ENTRY: pathToFileURL(path.join(ROOT, "scripts", "poe2", "fetch-data.mjs")).href,
+    DATA_OUT: OUT_DIR, DATA_MODE: "fetch", PAGES_BASE_URL: "", GITHUB_REPOSITORY: "", POE2_LEAGUE_LIMIT: "", HC_FEED: hc },
+});
+await refresh("absent");
 const refreshedIndex = await read('index.json');
 ok(refreshedIndex.leagues.length === 4 && new Set(refreshedIndex.leagues.map((l) => l.slug)).size === 4, 'active and retained leagues appear exactly once');
 await checkHardcore();
@@ -233,6 +246,26 @@ ok(await readFile(path.join(OUT_DIR, 'runes-of-aldur', 'price-history.json'), 'u
 ok(await readFile(path.join(OUT_DIR, 'runes-of-aldur', 'prices.json'), 'utf8') === beforeRetainedPrices, 'retained league quote and timestamp are unchanged');
 ok((await read('forbidden-rites', 'prices.json')).prices['Chaos Orb'].exalted === 40, 'active challenge league gets its fresh quote');
 ok((await read('standard', 'prices.json')).prices['Chaos Orb'].exalted === 20, 'Standard gets its own fresh quote');
+
+await refresh("healthy");
+const live = await read("hardcore", "prices.json");
+const liveHistory = await read("hardcore", "price-history.json");
+const active = (await read("index.json")).leagues;
+ok(active.length === 4 && active.find((l) => l.slug === "hardcore")?.group === "permanent",
+  "hourly collection refreshes permanent Hardcore without adding seasonal HC");
+ok(live.prices["Chaos Orb"].exalted === 30 && live.prices["Chaos Orb"].identityConfidence === "name",
+  "Hardcore has its own quote and dictionary metadata even without a GGG digest");
+ok(Date.parse(live.generatedAt) > Date.parse(hardcore.generatedAt) && liveHistory.timestamps.at(-1) === live.generatedAt
+  && liveHistory.series["Chaos Orb"].join(",") === "5,30", "fresh Hardcore quotes extend the previous history");
+const standardTime = (await read("standard", "prices.json")).generatedAt;
+await refresh("partial");
+ok((await read("hardcore", "prices.json")).generatedAt === live.generatedAt
+  && (await read("hardcore", "price-history.json")).timestamps.length === liveHistory.timestamps.length,
+  "a collapsed Hardcore feed keeps its last quote and adds no false history point");
+ok((await read("quality.json")).checks.some((c) => c.code === "stale-leagues" && c.detail?.[0] === "Hardcore"),
+  "a failed Hardcore refresh is visible to Hardcore players");
+ok(Date.parse((await read("standard", "prices.json")).generatedAt) > Date.parse(standardTime),
+  "a partial Hardcore feed cannot block Standard updates");
 
 if (fails) { console.log(`${fails} FAILURES`); process.exit(1); }
 console.log("PoE 2 reuse and failure handling passed.");

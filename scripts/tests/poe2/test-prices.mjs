@@ -180,7 +180,14 @@ assert.equal(mergePrices({ Test: staleOfficial }, { Test: liquidNinja }).Test.ex
 assert.equal(mergePrices({ Stateful: { exalted: 10, source: "poe.ninja stash", variant: "Normal" } },
   { Stateful: { exalted: 20, source: "GGG completed trades", variant: "Corrupted", corrupted: true } }).Stateful.exalted, 10,
   "incompatible item states are never compared as interchangeable quotes");
-assert.deepEqual(selectTrackedLeagues([{ name: "Runes of Aldur" }, { name: "Hardcore" }, { name: "Standard" }]), ["Runes of Aldur", "Standard"]);
+const leagues = ["HC Runes of Aldur", "Early Access", "Runes of Aldur", "Standard", "Hardcore", "HC Early Access"];
+assert.deepEqual(selectTrackedLeagues(leagues.map((name) => ({ name }))), ["Runes of Aldur", "Standard", "Hardcore"],
+  "permanent Hardcore is refreshed even when seasonal HC is listed first");
+assert.deepEqual(selectTrackedLeagues(["Standard", "Hardcore", "Runes of Aldur"]), ["Runes of Aldur", "Standard", "Hardcore"]);
+assert.deepEqual(selectTrackedLeagues(leagues.filter((name) => name !== "Hardcore")), ["Runes of Aldur", "Standard"],
+  "no seasonal HC or legacy market is substituted when permanent Hardcore is absent");
+assert.deepEqual(selectTrackedLeagues(leagues, 2), ["Runes of Aldur", "Standard"]);
+assert.deepEqual(selectTrackedLeagues(leagues, 4), ["Runes of Aldur", "Standard", "Hardcore", "HC Runes of Aldur"]);
 assert.equal(slugifyLeague("Runes of Aldur"), "runes-of-aldur");
 
 const itemId = "Metadata/Items/Test/BossEntry";

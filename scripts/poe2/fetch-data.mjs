@@ -8,7 +8,7 @@ import { appendExchangeSnapshot, mergeExchangeHistories } from "./exchange-histo
 import { divineRate } from "../../src/games/poe2/features/pricing/divineRate.js";
 import { BOSSES } from "../../src/games/poe2/features/bosses/bossData.js";
 import { computeBosses, summarizePriceCoverage } from "../../src/games/poe2/features/bosses/bossProfit.js";
-import { QualityReport, USER_AGENT, clearAbandonedStages, createStage, sourceRecord } from "../shared/dataset.mjs";
+import { QualityReport, USER_AGENT, clearAbandonedStages, collapsed, createStage, sourceRecord } from "../shared/dataset.mjs";
 import { POE2_SCHEMA_VERSION, validatePoe2 } from "./validate.mjs";
 import { fetchResource } from "../shared/http.mjs";
 import { EXCHANGE_TYPES, STASH_TYPES } from "./endpoints.mjs";
@@ -120,6 +120,10 @@ function exchangePointCount(history) {
   return Array.isArray(history?.snapshots) ? history.snapshots.length : 0;
 }
 
+function leagueGroup(name, fallback = "current") {
+  return /^(Standard|Hardcore)$/i.test(name) ? "permanent" : fallback;
+}
+
 /* Reuse runs on every code push. It used to replace each league's timeline with
    whatever the live site happened to hold, so a recovery seed richer than the
    deployment was destroyed by the very deploy that shipped it. Merge instead,
@@ -173,7 +177,7 @@ async function reuseDeployment() {
       league: {
         name: entry?.name || prices.league || slug,
         slug,
-        group: entry?.group || (prices.league === "Standard" ? "permanent" : "current"),
+        group: leagueGroup(entry?.name || prices.league, entry?.group),
         files: { ...LEAGUE_FILES },
       },
       files: { prices, priceHistory, exchangeHistory, markets },
@@ -323,13 +327,14 @@ async function fetchLeague(name, ggg) {
   };
 }
 
-async function main() {
+async function main(report) {
   await mkdir(OUT, { recursive: true });
   if (process.env.DATA_MODE === "reuse" && await reuseDeployment()) return;
 
   const previousIndex = await readJsonFile(join(OUT, "index.json"));
   const response = await getJson(`${API}/leagues`);
-  const names = selectTrackedLeagues(response?.economyLeagues || response?.leagues || response, Number(process.env.POE2_LEAGUE_LIMIT || 2));
+  const limit = process.env.POE2_LEAGUE_LIMIT;
+  const names = selectTrackedLeagues(response?.economyLeagues || response?.leagues || response, limit ? Number(limit) : undefined);
   if (!names.length) throw new Error("poe.ninja returned no PoE 2 leagues");
   // Scout and poe.ninja still need item identities when GGG has no digest.
   const dictionary = await loadItemDictionary();
@@ -344,8 +349,6 @@ async function main() {
   const leagues = [];
   for (const name of names) {
     const slug = slugifyLeague(name);
-    const previousHistory = await previousPriceHistory(slug);
-    const previousExchange = await previousExchangeData(slug);
     const gggLeague = ggg.byLeague[name];
     const snapshot = await fetchLeague(name, {
       ...gggLeague,
@@ -356,6 +359,18 @@ async function main() {
       // them.
       sources: ggg.sources,
     });
+    // Thin leagues can depend on one feed. If it disappears, retain that
+    // league below without stamping old quotes as a new hourly observation.
+    const count = Object.keys(snapshot.prices).length;
+    const prior = previousIndex?.leagues?.some((league) => league.slug === slug)
+      ? await readJsonFile(join(OUT, slug, LEAGUE_FILES.prices)) : null;
+    const priorCount = Object.keys(prior?.prices || {}).length;
+    if (priorCount && (!count || collapsed(count, priorCount))) {
+      report.degrade("stale-leagues", `${name} returned ${count} of ${priorCount} prior prices. Keeping the last snapshot.`, [name]);
+      continue;
+    }
+    const previousHistory = await previousPriceHistory(slug);
+    const previousExchange = await previousExchangeData(slug);
     await writeJson(join(OUT, slug, "prices.json"), snapshot);
     const history = appendPriceSnapshot(previousHistory, snapshot);
     await writeJson(join(OUT, slug, "price-history.json"), history);
@@ -371,16 +386,17 @@ async function main() {
     leagues.push({
       name,
       slug,
-      group: name === "Standard" ? "permanent" : "current",
+      group: leagueGroup(name),
       files: await existingLeagueFiles(slug),
     });
     const coverage = summarizePriceCoverage(computeBosses(BOSSES, snapshot.prices, {}));
-    console.log(`${name}: ${Object.keys(snapshot.prices).length} prices · ${history.timestamps.length} price points · ${gggLeague?.exchange?.pairs?.length || 0} completed exchange pairs · boss market coverage ${coverage.priced}/${coverage.total}`);
+    console.log(`${name}: ${count} prices · ${history.timestamps.length} price points · ${gggLeague?.exchange?.pairs?.length || 0} completed exchange pairs · boss market coverage ${coverage.priced}/${coverage.total}`);
     if (coverage.missing.length) {
       const preview = coverage.missing.slice(0, 20).map((item) => `${item.item}${item.variant ? ` (${item.variant})` : ""}`).join(", ");
       console.warn(`${name}: ${coverage.missing.length} boss-market item(s) unpriced: ${preview}${coverage.missing.length > 20 ? `, +${coverage.missing.length - 20} more` : ""}`);
     }
   }
+  if (!leagues.length) throw new Error("No PoE 2 league could be refreshed");
   // The upstream list describes active markets, not permission to retire stored
   // leagues. Staging already contains their original snapshots and histories.
   const refreshed = new Set(leagues.map((league) => league.slug));
@@ -408,8 +424,9 @@ async function run() {
   const stage = await createStage(FINAL_OUT);
   OUT = stage.dir;
   try {
-    await main();
-    const report = await validatePoe2(OUT, { previousDir: FINAL_OUT, report: new QualityReport({ game: "poe2" }) });
+    const report = new QualityReport({ game: "poe2" });
+    await main(report);
+    await validatePoe2(OUT, { previousDir: FINAL_OUT, report });
     await writeJson(join(OUT, "quality.json"), report.toJSON());
     report.print();
     if (!report.publishable) {

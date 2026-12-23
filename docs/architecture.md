@@ -400,9 +400,17 @@ feature needs large mutable client-side data, use IndexedDB; shared or queried
 data belongs in a database/API.
 
 The PoE 2 pipeline is intentionally separate. `scripts/poe2/fetch-data.mjs`
-writes a normalized current market catalogue and a compact price timeline for
-the active challenge league and Standard. Fresh runs preserve earlier leagues,
-their quotes, observation times and histories. Missing or invalid retained data
+writes an hourly price catalogue and timeline for the active challenge league,
+Standard and permanent Hardcore, in that order. `POE2_LEAGUE_LIMIT` overrides
+the default of three. Seasonal HC and Early Access markets are excluded by
+default, even if a permanent league is missing from the feed.
+
+If a tracked league with a saved snapshot returns no prices or trips the
+`collapsed()` coverage check, the collector flags that league as stale and
+keeps its previous quotes and timestamps. Other leagues can still refresh.
+If none refresh, the run fails. An hour with prices but no completed GGG trades
+adds a price observation and leaves the exchange history at its last trade.
+Earlier leagues keep their saved histories. Missing or invalid retained data
 still fails validation. Fresh and reuse runs can repair a retained schema-2
 snapshot when all items were unmatched and it has no successful RePoE source.
 The repair updates selected and per-source item metadata, records the dictionary

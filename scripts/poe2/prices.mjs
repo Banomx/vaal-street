@@ -433,9 +433,14 @@ export function slugifyLeague(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-export function selectTrackedLeagues(leagues, limit = 2) {
+export function selectTrackedLeagues(leagues, limit = 3) {
   const names = (leagues || []).map((league) => typeof league === "string" ? league : league?.name).filter(Boolean);
   const standard = names.find((name) => name.toLowerCase() === "standard");
-  const challenge = names.find((name) => !/hardcore|standard/i.test(name));
-  return [...new Set([challenge, standard, ...names].filter(Boolean))].slice(0, limit);
+  const hardcore = names.find((name) => name.toLowerCase() === "hardcore");
+  const challenge = names.find((name) => !/^(?:HC\b|Hardcore\b|Standard$|Early Access$)/i.test(name));
+  // The seasonal HC league often precedes permanent Hardcore in the feed.
+  // Only an explicit larger limit should opt in to additional markets.
+  const tracked = [challenge, standard, hardcore].filter(Boolean);
+  if (limit > 3) tracked.push(...names);
+  return [...new Set(tracked)].slice(0, limit);
 }

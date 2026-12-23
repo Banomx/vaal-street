@@ -239,8 +239,10 @@ access has no price. Bankroll & risk shows simulated batch outcomes and the
 effect of removing the main rare drop. Supplied wiki percentages are fixed. Rates inferred from
 rarity wording, `?`, bounds, or unsampled Anomaly pools are orange, labelled
 **needs review**, editable in the table, and stored only as small game-scoped
-browser settings. Current prices for the active challenge league and Standard
-come from `public/data/poe2/<league>/prices.json`. The normalized file retains
+browser settings. The hourly job refreshes the active PoE 2 challenge league,
+Standard and permanent Hardcore in `public/data/poe2/<league>/prices.json`.
+Exchange pairs keep their last observed trading hour when no trades complete.
+The normalized file retains
 each quote's source, market family, GGG item class, tags, Metadata path, and
 available listing or trade-volume metadata. Unique-item classes come from the
 feed's GGG category and are supplemented from RePoE by Metadata id or base type.
