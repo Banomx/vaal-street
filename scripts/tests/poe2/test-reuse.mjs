@@ -207,18 +207,22 @@ await writeFile(path.join(OUT_DIR, "forbidden-rites", "price-history.json"), JSO
 await writeFile(path.join(OUT_DIR, "index.json"), JSON.stringify({ ...index, leagues: [{ name: "Forbidden Rites", slug: "forbidden-rites", group: "current", files: { prices: "prices.json", priceHistory: "price-history.json" } }, ...index.leagues] }));
 const freshScript = `
   const hc = process.env.HC_FEED;
+  const season = process.env.TEST_SEASON;
   const catalogue = ${JSON.stringify(catalogue)};
   globalThis.fetch = async (url) => {
     const u = new URL(String(url));
     const json = (value) => new Response(JSON.stringify(value), { status: 200 });
     if (u.hostname === 'repoe.test') return json(catalogue);
     if (u.hostname === 'poe.ninja' && u.pathname.endsWith('/leagues')) {
-      return json(['HC Forbidden Rites', 'Forbidden Rites', 'Standard', ...(hc === 'absent' ? [] : ['Hardcore'])]);
+      return json(['HC Early Access', 'HC Forbidden Rites', season, 'Standard', 'HC ' + season,
+        ...(hc === 'absent' ? [] : ['Hardcore'])]);
     }
     if (u.hostname === 'poe.ninja' && u.pathname.includes('/exchange/')) {
       const league = u.searchParams.get('league');
       const items = Object.values(catalogue).map(({ name }, i) => ({ name, id: String(i) }));
-      const primaryValue = league === 'Hardcore' ? .075 : league === 'Standard' ? .05 : .1;
+      const seasonalHC = league === 'HC ' + season;
+      if (seasonalHC && process.env.WAITING_FOR_QUOTES === 'yes') return json({ lines: [] });
+      const primaryValue = seasonalHC ? .2 : league === 'Hardcore' ? .075 : league === 'Standard' ? .05 : .1;
       const count = league === 'Hardcore' && hc === 'healthy' ? items.length : 1;
       return json({ core: { primary: 'divine', rates: { exalted: 400 } }, items,
         lines: items.slice(0, count).map(({ id }) => ({ id, primaryValue, count: 10 })) });
@@ -228,13 +232,14 @@ const freshScript = `
   };
   await import(process.env.POE2_ENTRY);
 `;
-const refresh = (hc) => promisify(execFile)(process.execPath, ["--input-type=module", "-e", freshScript], {
+const refresh = (hc, season = "Forbidden Rites", waiting = false) => promisify(execFile)(process.execPath, ["--input-type=module", "-e", freshScript], {
   cwd: ROOT, env: { ...process.env, POE2_ENTRY: pathToFileURL(path.join(ROOT, "scripts", "poe2", "fetch-data.mjs")).href,
-    DATA_OUT: OUT_DIR, DATA_MODE: "fetch", PAGES_BASE_URL: "", GITHUB_REPOSITORY: "", POE2_LEAGUE_LIMIT: "", HC_FEED: hc },
+    DATA_OUT: OUT_DIR, DATA_MODE: "fetch", PAGES_BASE_URL: "", GITHUB_REPOSITORY: "", POE2_LEAGUE_LIMIT: "",
+    HC_FEED: hc, TEST_SEASON: season, WAITING_FOR_QUOTES: waiting ? "yes" : "no" },
 });
 await refresh("absent");
 const refreshedIndex = await read('index.json');
-ok(refreshedIndex.leagues.length === 4 && new Set(refreshedIndex.leagues.map((l) => l.slug)).size === 4, 'active and retained leagues appear exactly once');
+ok(refreshedIndex.leagues.length === 5 && new Set(refreshedIndex.leagues.map((l) => l.slug)).size === 5, 'active and retained leagues appear exactly once');
 await checkHardcore();
 const standard = await read("standard", "prices.json");
 ok(standard.prices["Chaos Orb"].identityConfidence === "name" && standard.metadataCoverage.byName === 1,
@@ -251,8 +256,12 @@ await refresh("healthy");
 const live = await read("hardcore", "prices.json");
 const liveHistory = await read("hardcore", "price-history.json");
 const active = (await read("index.json")).leagues;
-ok(active.length === 4 && active.find((l) => l.slug === "hardcore")?.group === "permanent",
-  "hourly collection refreshes permanent Hardcore without adding seasonal HC");
+ok(active.length === 5 && active.find((l) => l.slug === "hardcore")?.group === "permanent"
+  && active.find((l) => l.slug === "hc-forbidden-rites")?.group === "current",
+  "hourly collection keeps the two Hardcore leagues distinct");
+const seasonal = await read("hc-forbidden-rites", "prices.json");
+ok(seasonal.prices["Chaos Orb"].exalted === 80 && (await read("hc-forbidden-rites", "price-history.json")).timestamps.length === 2,
+  "the HC challenge gets its own quotes and accumulates hourly observations");
 ok(live.prices["Chaos Orb"].exalted === 30 && live.prices["Chaos Orb"].identityConfidence === "name",
   "Hardcore has its own quote and dictionary metadata even without a GGG digest");
 ok(Date.parse(live.generatedAt) > Date.parse(hardcore.generatedAt) && liveHistory.timestamps.at(-1) === live.generatedAt
@@ -266,6 +275,25 @@ ok((await read("quality.json")).checks.some((c) => c.code === "stale-leagues" &&
   "a failed Hardcore refresh is visible to Hardcore players");
 ok(Date.parse((await read("standard", "prices.json")).generatedAt) > Date.parse(standardTime),
   "a partial Hardcore feed cannot block Standard updates");
+
+const oldHC = await read("hc-forbidden-rites", "price-history.json");
+const beforeLaunch = (await read("hardcore", "prices.json")).generatedAt;
+await refresh("healthy", "Next Season", true);
+const launch = (await read("index.json")).leagues;
+ok(!launch.some((l) => l.slug === "hc-next-season") && launch.some((l) => l.slug === "next-season"),
+  "a new HC season with no prices waits for its first usable quote without blocking softcore");
+ok(Date.parse((await read("hardcore", "prices.json")).generatedAt) > Date.parse(beforeLaunch),
+  "permanent Hardcore continues refreshing while seasonal HC has no quotes");
+await refresh("healthy", "Next Season");
+const rolled = (await read("index.json")).leagues;
+ok(rolled.some((l) => l.slug === "hc-next-season" && l.group === "current")
+  && rolled.some((l) => l.slug === "hc-forbidden-rites" && l.group === "previous")
+  && !rolled.some((l) => l.slug === "hc-early-access"), "the matching HC league replaces the previous season automatically");
+ok(JSON.stringify(await read("hc-forbidden-rites", "price-history.json")) === JSON.stringify(oldHC),
+  "the old HC timeline stays untouched across rollover");
+const newHC = await read("hc-next-season", "price-history.json");
+ok(newHC.timestamps.length === 1 && newHC.series["Chaos Orb"][0] === 80,
+  "the new season starts a separate timeline at its first real quote");
 
 if (fails) { console.log(`${fails} FAILURES`); process.exit(1); }
 console.log("PoE 2 reuse and failure handling passed.");

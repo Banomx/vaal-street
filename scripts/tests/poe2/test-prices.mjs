@@ -180,13 +180,20 @@ assert.equal(mergePrices({ Test: staleOfficial }, { Test: liquidNinja }).Test.ex
 assert.equal(mergePrices({ Stateful: { exalted: 10, source: "poe.ninja stash", variant: "Normal" } },
   { Stateful: { exalted: 20, source: "GGG completed trades", variant: "Corrupted", corrupted: true } }).Stateful.exalted, 10,
   "incompatible item states are never compared as interchangeable quotes");
-const leagues = ["HC Runes of Aldur", "Early Access", "Runes of Aldur", "Standard", "Hardcore", "HC Early Access"];
-assert.deepEqual(selectTrackedLeagues(leagues.map((name) => ({ name }))), ["Runes of Aldur", "Standard", "Hardcore"],
-  "permanent Hardcore is refreshed even when seasonal HC is listed first");
+const leagues = ["HC Early Access", "HC Runes of Aldur", "Early Access", "Runes of Aldur", "Standard", "Hardcore"];
+assert.deepEqual(selectTrackedLeagues(leagues.map((name) => ({ name }))), ["Runes of Aldur", "Standard", "Hardcore", "HC Runes of Aldur"],
+  "permanent Hardcore and the matching seasonal HC market both refresh by default");
 assert.deepEqual(selectTrackedLeagues(["Standard", "Hardcore", "Runes of Aldur"]), ["Runes of Aldur", "Standard", "Hardcore"]);
-assert.deepEqual(selectTrackedLeagues(leagues.filter((name) => name !== "Hardcore")), ["Runes of Aldur", "Standard"],
-  "no seasonal HC or legacy market is substituted when permanent Hardcore is absent");
+assert.deepEqual(selectTrackedLeagues(leagues.filter((name) => name !== "Hardcore")), ["Runes of Aldur", "Standard", "HC Runes of Aldur"]);
+const launch = ["New Season", "HC Old Season", "Standard", "Hardcore", "HC Early Access"];
+assert.deepEqual(selectTrackedLeagues(launch), ["New Season", "Standard", "Hardcore"],
+  "an unrelated HC league never substitutes for the new season");
+assert.deepEqual(selectTrackedLeagues(launch, undefined, ["HC New Season", "Private League"]),
+  ["New Season", "Standard", "Hardcore", "HC New Season"], "GGG can supply the real HC name before the league list catches up");
+assert.deepEqual(selectTrackedLeagues([...launch, "Hardcore New Season", "Hardcore New Season"]),
+  ["New Season", "Standard", "Hardcore", "Hardcore New Season"], "an explicit Hardcore prefix works without duplicates");
 assert.deepEqual(selectTrackedLeagues(leagues, 2), ["Runes of Aldur", "Standard"]);
+assert.deepEqual(selectTrackedLeagues(leagues, 3), ["Runes of Aldur", "Standard", "Hardcore"]);
 assert.deepEqual(selectTrackedLeagues(leagues, 4), ["Runes of Aldur", "Standard", "Hardcore", "HC Runes of Aldur"]);
 assert.equal(slugifyLeague("Runes of Aldur"), "runes-of-aldur");
 

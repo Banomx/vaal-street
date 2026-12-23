@@ -433,14 +433,24 @@ export function slugifyLeague(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-export function selectTrackedLeagues(leagues, limit = 3) {
-  const names = (leagues || []).map((league) => typeof league === "string" ? league : league?.name).filter(Boolean);
+const HC_PREFIX = /^(?:HC|Hardcore)\s+/i;
+
+export function challengeKey(name) {
+  const key = name.trim().replace(HC_PREFIX, "").toLowerCase();
+  return /^(?:standard|hardcore|hc|early access)$/.test(key) ? null : key;
+}
+
+export function selectTrackedLeagues(leagues, limit = 4, exchangeLeagues = []) {
+  const names = (leagues || []).map((league) => typeof league === "string" ? league : league?.name)
+    .filter((name) => typeof name === "string" && name.trim()).map((name) => name.trim());
   const standard = names.find((name) => name.toLowerCase() === "standard");
   const hardcore = names.find((name) => name.toLowerCase() === "hardcore");
-  const challenge = names.find((name) => !/^(?:HC\b|Hardcore\b|Standard$|Early Access$)/i.test(name));
-  // The seasonal HC league often precedes permanent Hardcore in the feed.
-  // Only an explicit larger limit should opt in to additional markets.
-  const tracked = [challenge, standard, hardcore].filter(Boolean);
-  if (limit > 3) tracked.push(...names);
+  const challenge = names.find((name) => !HC_PREFIX.test(name) && challengeKey(name));
+  // At launch the exchange may list the HC counterpart before poe.ninja.
+  // Use its actual name and never substitute an unrelated HC market.
+  const challengeHC = challenge && [...names, ...exchangeLeagues].find((name) =>
+    HC_PREFIX.test(name) && challengeKey(name) === challengeKey(challenge));
+  const tracked = [challenge, standard, hardcore, challengeHC].filter(Boolean);
+  if (limit > 4) tracked.push(...names);
   return [...new Set(tracked)].slice(0, limit);
 }

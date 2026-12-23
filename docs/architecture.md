@@ -400,10 +400,17 @@ feature needs large mutable client-side data, use IndexedDB; shared or queried
 data belongs in a database/API.
 
 The PoE 2 pipeline is intentionally separate. `scripts/poe2/fetch-data.mjs`
-writes an hourly price catalogue and timeline for the active challenge league,
-Standard and permanent Hardcore, in that order. `POE2_LEAGUE_LIMIT` overrides
-the default of three. Seasonal HC and Early Access markets are excluded by
-default, even if a permanent league is missing from the feed.
+writes an hourly price catalogue and timeline for the current challenge,
+Standard, permanent Hardcore and the matching HC challenge, in that order.
+`POE2_LEAGUE_LIMIT` overrides the default of four.
+
+Each run takes the first regular challenge in poe.ninja's league list and
+looks for the same name prefixed with `HC ` or `Hardcore `. GGG's completed
+trade digest can supply the matching HC name if poe.ninja has yet to list it.
+Early Access and unrelated HC markets are excluded by default. A new league
+with no prices is retried on the next run. At rollover the old challenge
+and its HC counterpart remain selectable as previous leagues. Each slug keeps
+its own price and exchange histories.
 
 If a tracked league with a saved snapshot returns no prices or trips the
 `collapsed()` coverage check, the collector flags that league as stale and

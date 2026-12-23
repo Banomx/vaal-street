@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describePriceSources, enrichPriceMetadata, exchangeToPrices, mergePrices, sanitizeCarriedPrices, scoutToPrices, selectTrackedLeagues, slugifyLeague, stashToPrices } from "./prices.mjs";
+import { challengeKey, describePriceSources, enrichPriceMetadata, exchangeToPrices, mergePrices, sanitizeCarriedPrices, scoutToPrices, selectTrackedLeagues, slugifyLeague, stashToPrices } from "./prices.mjs";
 import { fetchGggPoe2, fetchPoe2BaseItems } from "./ggg-exchange.mjs";
 import { appendPriceSnapshot, mergePriceHistories } from "./history.mjs";
 import { appendExchangeSnapshot, mergeExchangeHistories } from "./exchange-history.mjs";
@@ -333,9 +333,6 @@ async function main(report) {
 
   const previousIndex = await readJsonFile(join(OUT, "index.json"));
   const response = await getJson(`${API}/leagues`);
-  const limit = process.env.POE2_LEAGUE_LIMIT;
-  const names = selectTrackedLeagues(response?.economyLeagues || response?.leagues || response, limit ? Number(limit) : undefined);
-  if (!names.length) throw new Error("poe.ninja returned no PoE 2 leagues");
   // Scout and poe.ninja still need item identities when GGG has no digest.
   const dictionary = await loadItemDictionary();
   let ggg = { byLeague: {} };
@@ -346,6 +343,10 @@ async function main(report) {
       ggg = { byLeague: {}, baseItems: dictionary.baseItems, sources: [dictionary.provenance] };
     }
   }
+  const limit = process.env.POE2_LEAGUE_LIMIT;
+  const names = selectTrackedLeagues(response?.economyLeagues || response?.leagues || response,
+    limit ? Number(limit) : undefined, Object.keys(ggg.byLeague));
+  if (!names.length) throw new Error("poe.ninja returned no PoE 2 leagues");
   const leagues = [];
   for (const name of names) {
     const slug = slugifyLeague(name);
@@ -365,7 +366,11 @@ async function main(report) {
     const prior = previousIndex?.leagues?.some((league) => league.slug === slug)
       ? await readJsonFile(join(OUT, slug, LEAGUE_FILES.prices)) : null;
     const priorCount = Object.keys(prior?.prices || {}).length;
-    if (priorCount && (!count || collapsed(count, priorCount))) {
+    if (!count && !priorCount) {
+      console.warn(`${name}: no priced items yet. Retrying on the next refresh.`);
+      continue;
+    }
+    if (!count || collapsed(count, priorCount)) {
       report.degrade("stale-leagues", `${name} returned ${count} of ${priorCount} prior prices. Keeping the last snapshot.`, [name]);
       continue;
     }
@@ -400,13 +405,16 @@ async function main(report) {
   // The upstream list describes active markets, not permission to retire stored
   // leagues. Staging already contains their original snapshots and histories.
   const refreshed = new Set(leagues.map((league) => league.slug));
+  const currentChallenge = challengeKey(names[0]);
   for (const previous of previousIndex?.leagues || []) {
     if (refreshed.has(previous.slug)) continue;
     const priceFile = join(OUT, previous.slug, LEAGUE_FILES.prices);
     const carried = await readJsonFile(priceFile);
     const restored = restoreItemMetadata(carried, dictionary);
     if (restored !== carried) await writeJson(priceFile, restored);
-    leagues.push({ ...previous, files: await existingLeagueFiles(previous.slug) });
+    const season = challengeKey(previous.name);
+    const ended = currentChallenge && season && season !== currentChallenge && !names.includes(previous.name);
+    leagues.push({ ...previous, group: ended ? "previous" : previous.group, files: await existingLeagueFiles(previous.slug) });
     refreshed.add(previous.slug);
     console.log(`Retained ${previous.name}: existing snapshot and history (not refreshed)`);
   }

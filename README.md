@@ -239,11 +239,12 @@ access has no price. Bankroll & risk shows simulated batch outcomes and the
 effect of removing the main rare drop. Supplied wiki percentages are fixed. Rates inferred from
 rarity wording, `?`, bounds, or unsampled Anomaly pools are orange, labelled
 **needs review**, editable in the table, and stored only as small game-scoped
-browser settings. The hourly job refreshes the active PoE 2 challenge league,
-Standard and permanent Hardcore in `public/data/poe2/<league>/prices.json`.
-Exchange pairs keep their last observed trading hour when no trades complete.
-The normalized file retains
-each quote's source, market family, GGG item class, tags, Metadata path, and
+browser settings. The hourly job refreshes both versions of the current PoE 2
+challenge league, Standard and permanent Hardcore. Select **HC** followed by
+the challenge name for seasonal Hardcore. New seasons appear automatically
+once prices arrive. Each league has its own `public/data/poe2/<league>/prices.json`
+and history. Exchange pairs keep their last observed trading hour when no trades
+complete. Each quote retains its source, market family, GGG item class, tags, Metadata path, and
 available listing or trade-volume metadata. Unique-item classes come from the
 feed's GGG category and are supplemented from RePoE by Metadata id or base type.
 Independent boss drops are divided into item-family tables such as Lineage
