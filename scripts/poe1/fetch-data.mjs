@@ -162,7 +162,7 @@ async function getLeagues() {
   }));
   if (b) {
     for (const l of b.oldEconomyLeagues || []) {
-      previous.push({ name: l.name, params: [l.url, l.name].filter(Boolean), group: "previous", start: l.startAt || l.startDate || null });
+      previous.push({ name: l.name, params: [...new Set([l.name, l.url].filter(Boolean))], group: "previous", start: l.startAt || l.startDate || null });
     }
     if (previous.length) console.log(`Previous leagues via index-state: ${previous.map((l) => l.name).join(", ")}`);
   }
@@ -1489,6 +1489,16 @@ async function describeLeagueFiles(dir) {
    them rather than whichever one someone remembered. */
 const DERIVED_KEYS = [...CATEGORIES.map((c) => c.key), "gems"];
 
+function hasArchiveFiles(league) {
+  return league?.files?.prices && league.files.scarabs && league.files.sources;
+}
+
+// An archive has no pending hourly refresh. Explicit false also supersedes
+// a stale flag inherited from a pre-rollover recovery index.
+function leagueForIndex(league) {
+  return league.group === "previous" && hasArchiveFiles(league) ? { ...league, stale: false } : league;
+}
+
 /* Reuse mode overlays the live deployment onto the checked-in tree instead of
    replacing it. The tree is a recovery seed — after a repository move it is the
    only copy of the timeline, because the previous Pages site is gone — so a
@@ -1549,7 +1559,7 @@ async function mirrorExisting() {
     ...(idx || local || {}),
     schemaVersion: reuseSchemaVersion,
     generatedAt: new Date().toISOString(),
-    leagues: listed,
+    leagues: listed.map(leagueForIndex),
   }));
   return true;
 }
@@ -1610,7 +1620,7 @@ async function main() {
     // Never reprice that archive through current-market endpoints.
     if (lg.group === "previous") {
       const saved = previousIndex?.leagues?.find((league) => league.slug === slugify(lg.name));
-      if (saved?.files?.prices && saved.files.scarabs && saved.files.sources) {
+      if (hasArchiveFiles(saved)) {
         written.push({ ...saved, group: "previous", files: await describeLeagueFiles(path.join(OUT, saved.slug)) });
         continue;
       }
@@ -1641,6 +1651,9 @@ async function main() {
       }
 
       const ctx = await getExchangeContext(lg.params);
+      // Old economy URLs can be website slugs (e.g. miragehc). Reuse the
+      // working API name even when a thin category returns an empty list.
+      const params = lg.group === "previous" && ctx ? [ctx.leagueParam] : lg.params;
       // Keep the established era when an upstream archive entry drops its start date.
       const priorScarabs = await readJson(path.join(OUT, slugify(lg.name), "scarabs.json"));
       // Permanent leagues may still trade old scarabs. Probe them every hour
@@ -1649,9 +1662,9 @@ async function main() {
       const threads = !permanent && (usesThreads(lg.name, lg.start, lg.group)
         || (Array.isArray(priorScarabs?.items) && priorScarabs.items.length === 0));
       const scarabsOptional = threads || permanent;
-      const priced = threads ? null : await getScarabPrices(lg.params, ctx?.divisor, watch);
+      const priced = threads ? null : await getScarabPrices(params, ctx?.divisor, watch);
       const source = priced?.source || "ggg";
-      const leagueParam = priced?.leagueParam || ctx?.leagueParam || lg.params[0];
+      const leagueParam = priced?.leagueParam || ctx?.leagueParam || params[0];
       const exchangeDivineRate = threads || (permanent && !priced)
         ? (ctx ? adaptExchange(ctx.currency, /./, ctx.divisor)?.exchangeDivineRate : undefined)
         : priced?.exchangeDivineRate;
@@ -1755,7 +1768,7 @@ async function main() {
       let currencyPrices = null;
       let priceFailure = null;
       try {
-        let pm = mergeGggPriceMap(await getPriceMap(lg.params, ctx, watch), ggg, leagueParam);
+        let pm = mergeGggPriceMap(await getPriceMap(params, ctx, watch), ggg, leagueParam);
         // The newest GGG digest may know an exchange item but have zero trades
         // for it in that single hour. Only the primary current league pays the
         // cost of repairing boss-item gaps: first reuse a still-recent official
@@ -1820,7 +1833,7 @@ async function main() {
          assumption moves the row; the stored curve is what the model saw at
          each snapshot under the published corruption weights. */
       try {
-        const gemRows = await getGemVariants(lg.params);
+        const gemRows = await getGemVariants(params);
         if (gemRows && gemRows.length) {
           const gcp = currencyPrices?.[GCP_NAME]?.c || 0;
           const vaalOrb = currencyPrices?.[VAAL_ORB_NAME]?.c || 0;
@@ -1862,9 +1875,9 @@ async function main() {
         try {
           // Same order as everywhere else: poe.ninja's exchange first, then
           // poe.watch for a category poe.ninja served nothing for.
-          let r = await getExchangeCategory(lg.params, cat.ninjaType, cat.re, ctx?.divisor, cat.key === "astrolabes" ? { key: cat.key, baseItems, index: repoeIndex } : {});
+          let r = await getExchangeCategory(params, cat.ninjaType, cat.re, ctx?.divisor, cat.key === "astrolabes" ? { key: cat.key, baseItems, index: repoeIndex } : {});
           for (const type of cat.extraNinjaTypes || []) {
-            const extra = await getExchangeCategory(lg.params, type, cat.re, ctx?.divisor);
+            const extra = await getExchangeCategory(params, type, cat.re, ctx?.divisor);
             if (extra?.items.length) {
               const combined = new Map((r?.items || []).map((item) => [item.name, item]));
               for (const item of extra.items) if (!combined.has(item.name)) combined.set(item.name, item);
@@ -1998,7 +2011,7 @@ async function main() {
   await writeFile(path.join(OUT, "index.json"), JSON.stringify({
     schemaVersion: POE1_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
-    leagues: written,
+    leagues: written.map(leagueForIndex),
   }));
   console.log(`Done. Wrote ${written.length} league(s) (${fresh} current markets refreshed) to ${OUT}`);
 }

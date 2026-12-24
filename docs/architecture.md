@@ -257,7 +257,8 @@ warnings are shown by their actual message under “Data quality note” rather
 than as an unexplained count. The selected league filters aggregate stale-league
 checks and per-league file/family diagnostics, including labels without a
 `.json` suffix. Errors take priority over notices in the three-note summary.
-Archived leagues show historical age rather than implying an hourly-job outage.
+Archived leagues show the age of their historical prices. PoE 1 profit
+signals treat them as historical even during the first hours after rollover.
 Classification name-fallback warnings
 remain in the publication report instead of implying stale prices in the UI.
 The out-of-date headline is reserved for snapshot age or a stale league;
@@ -977,10 +978,14 @@ seconds or HTTP dates take precedence. A requested wait over 30 seconds ends the
 request without retrying early. Other HTTP errors and malformed JSON are not
 retried. Source provenance and RePoE response headers remain available after a
 retry. Publication gates and staging still decide whether a run can be deployed.
-Optional legacy probes retain their HTTP failures in source provenance. HTTP
-404/410 means the optional endpoint is unsupported, not a price-feed outage;
-timeouts, 429 and 5xx still warn. PoE 1 also recognises pre-marker legacy
-overview probes in retained manifests so reuse mode classifies them consistently.
+Optional legacy probes retain their HTTP failures in source provenance.
+HTTP 404/410 means the optional endpoint is unsupported. Timeouts, 429 and
+5xx still warn. PoE 1 recognises legacy overview probes in older manifests.
+For an initial archive retrieval it tries the league name first and reuses
+the parameter that returned Currency data. A poe.ninja exchange or stash
+404/410 for a league alias counts as recovered only when the next record
+shows HTTP 200 for the same endpoint, item type and query using the matching
+league name or slug. Both attempts remain in `sources.json`.
 
 Archived PoE 1 family snapshots use the final stored self-history point for
 prices, observation date and divine conversion. Change windows are recomputed
@@ -1439,8 +1444,12 @@ league selector and optional history backfill. All four get hourly prices.
 Code-only deployments keep the published order ahead of local recovery seeds.
 At rollover a completed snapshot listed as previous keeps its original quotes
 and timelines. If the archive list lags, an unlisted prior pair moves to
-previous after both new markets refresh. Local runs without a Pages URL read saved histories before
-appending observations.
+previous after both new markets refresh. A complete archive sets `stale` to
+`false` so merging a pre-rollover index cannot restore an old failure flag.
+Hourly freshness counts only current leagues. Publication fails if none are
+current or all current leagues are stale. Price, history and source checks
+still cover archived files. Local runs without a Pages URL read saved
+histories before appending observations.
 
 Covens, Covens of Umbra and Umbra use Threads. A dated challenge uses its
 launch date. An undated challenge in the live list uses Threads, while an

@@ -380,7 +380,7 @@ function addNote(verdict, level, text) {
    thing a reader acts on differently. */
 function leagueVerdict({ documents, required, quality, generatedAt, descriptor }) {
   const verdict = summarize({ documents, required, quality, generatedAt, league: descriptor, game: "PoE 1" });
-  if (descriptor?.stale) {
+  if (descriptor?.stale && !verdict.archived) {
     verdict.stale = true;
     verdict.notes.unshift({
       level: "warning",
@@ -466,7 +466,14 @@ export default function Poe1App({ activeGame, onGameChange }) {
     setItems((j.items || []).map((it) => ({ ...it, group: groupForName(it.name) })));
     setDivineRate(rate);
     setMirrorDivine(Number.isFinite(mirrorChaos) && rate > 0 ? mirrorChaos / rate : null);
-    setStaticInfo({ league: name, historyOrigin: j.historyOrigin, generatedAt: j.generatedAt, historySource: j.historySource, historyAxis: j.historyAxis, priceSource: j.items?.length ? j.priceSource : broadPrices?.priceSource, scarabsRetired: Array.isArray(j.items) && j.items.length === 0, stale: !!descriptor.stale });
+    setStaticInfo({
+      league: name, historyOrigin: j.historyOrigin, generatedAt: j.generatedAt,
+      historySource: j.historySource, historyAxis: j.historyAxis,
+      priceSource: j.items?.length ? j.priceSource : broadPrices?.priceSource,
+      scarabsRetired: Array.isArray(j.items) && j.items.length === 0,
+      // Keep profit signals historical even immediately after a rollover.
+      stale: report.archived || !!descriptor.stale,
+    });
     setRateHistory(Array.isArray(j.rateHistory) ? j.rateHistory : []);
     setMode("live"); setDataSource("static");
     staticHistFetched.current.delete(name);

@@ -148,7 +148,10 @@ globalThis.fetch = async (url) => {
   hits.push(`${u.pathname}${type ? "?type=" + type : ""}`);
   if (u.pathname.startsWith("/api/data/")) return NOPE();                    // legacy is dead
   if (u.pathname === "/poe1/api/economy/leagues") return J([{ id: "Allflame", name: "Allflame", startAt: "2026-07-24T20:00:00Z" }, { id: "Covens", name: "Covens" }, { id: "Hardcore Allflame", name: "Hardcore Allflame" }]);
-  if (u.pathname === "/poe1/api/data/index-state") return J({ economyLeagues: [], oldEconomyLeagues: [] });
+  if (u.pathname === "/poe1/api/data/index-state") return J({
+    economyLeagues: [], oldEconomyLeagues: [{ name: "Hardcore Mirage", url: "miragehc" }],
+  });
+  if (u.searchParams.get("league") === "miragehc") return NOPE();
   if (u.pathname === "/poe1/api/economy/exchange/current/overview") {
     if (type === "Currency" && u.searchParams.get("league") === "Covens") {
       return exchange([...EXCHANGE_DATA.Currency, ["frayed-thread", 0.2], ["thread-of-hope", 1.2]]);
@@ -200,6 +203,10 @@ const ok = (c, m) => { if (!c) { fails++; console.log("FAIL:", m); } };
 const near = (a, b, eps = 0.01) => a != null && Math.abs(a - b) <= eps;
 
 const rolloverIndex = JSON.parse(await readFile(path.join(OUT_DIR, "index.json"), "utf8"));
+const archive = JSON.parse(await readFile(path.join(OUT_DIR, "Hardcore_Mirage", "sources.json"), "utf8"));
+const params = archive.sources.map((row) => new URL(row.url).searchParams.get("league")).filter(Boolean);
+ok(params.length && params.every((param) => param === "Hardcore Mirage"),
+  "an archive uses its working API name even when an individual category is empty");
 const retained = rolloverIndex.leagues.find(({ name }) => name === "Hardcore Allflame");
 ok(retained?.stale, "a collapsed archive is retained and marked stale");
 ok((await readFile(path.join(retainedDir, "retained-history.json"), "utf8")) === '{"observations":[1,2,3]}', "archive observations survive refresh failure");
@@ -477,6 +484,8 @@ ok(["Covens", "Allflame", "Hardcore Allflame"].every((name) => after.leagues.fin
   && await readFile(path.join(OUT_DIR, "Covens", "threads-selfhistory.json"), "utf8") === oldTimeline
   && await readFile(path.join(OUT_DIR, "Allflame", "prices.json"), "utf8") === oldPrices,
   "listed and unlisted prior seasons keep their closing prices and history after both new markets refresh");
+ok(after.leagues.find((l) => l.name === "Allflame")?.stale === false,
+  "a complete archive explicitly supersedes its stale flag in the recovery index");
 
 console.log(`\nprice map: ${Object.keys(P).length} names, chaos=${P["Chaos Orb"]?.c}, divine=${P["Divine Orb"]?.c}c`);
 await rm(OUT_DIR, { recursive: true, force: true });

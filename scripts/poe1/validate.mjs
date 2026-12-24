@@ -175,6 +175,25 @@ function checkStaleCarry(report, label, prices) {
   }
 }
 
+// Old poe.ninja requests tried the website slug before the league name.
+// Only an immediate successful retry of the same request proves recovery.
+function recoveredLeagueProbe(record, next, name) {
+  if (record?.ok !== false || ![404, 410].includes(record.status) || !name
+    || !/^ninja\.poe1\.(exchange|stashItem|stashCurrency)$/.test(record.id)
+    || next?.ok !== true || next.status !== 200 || next.id !== record.id
+    || !record.requestedType || record.requestedType !== next.requestedType) return false;
+  const first = URL.parse(record.url);
+  const retry = URL.parse(next.url);
+  if (first?.origin !== "https://poe.ninja" || !retry || first.searchParams.get("type") !== record.requestedType) return false;
+  const slug = name.replace(/^(?:Hardcore|HC) (.+)$/i, "$1hc").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const a = first.searchParams.get("league");
+  const b = retry.searchParams.get("league");
+  if (a === b || !((a === slug && b === name) || (a === name && b === slug))) return false;
+  first.searchParams.delete("league");
+  retry.searchParams.delete("league");
+  return first.href === retry.href;
+}
+
 // Only completed GGG trades supply direct IDs. A quiet hour can replace them
 // with provider IDs even when every item still resolves to the same path.
 function sourceMixChanged(row, { items, previous } = {}) {
@@ -223,11 +242,15 @@ export async function validatePoe1(dir, { previousDir = null, report = new Quali
       `league count fell from ${previousLeagues} to ${leagues.length} — a source list glitch must not retire leagues`);
   }
 
-  const fresh = leagues.filter((league) => !league.stale).length;
-  if (!fresh) report.fail("all-stale", "every advertised league is stale");
-  else if (fresh < leagues.length) {
-    report.degrade("stale-leagues", `${leagues.length - fresh} of ${leagues.length} league(s) are stale`,
-      leagues.filter((league) => league.stale).map((league) => league.name));
+  // Only live leagues participate in hourly freshness. An archive cannot
+  // hide a failed refresh or count against a healthy one.
+  const current = leagues.filter((league) => league.group !== "previous");
+  const stale = current.filter((league) => league.stale);
+  if (!current.length) report.fail("no-current-leagues", "the index contains only archived leagues");
+  else if (stale.length === current.length) report.fail("all-stale", "every current league is stale");
+  else if (stale.length) {
+    report.degrade("stale-leagues", `${stale.length} of ${current.length} current league(s) are stale`,
+      stale.map((league) => league.name));
   }
 
   const onDisk = new Set(await listLeagueDirs(dir));
@@ -351,10 +374,11 @@ export async function validatePoe1(dir, { previousDir = null, report = new Quali
         if (index.schemaVersion >= 2) {
           // Older manifests did not mark these optional legacy probes. Keep
           // their failed records, but an unsupported endpoint is not an outage.
-          const sources = Array.isArray(provenance.sources) ? provenance.sources.map((record) => ({
+          const sources = Array.isArray(provenance.sources) ? provenance.sources.map((record, i, records) => ({
             ...record,
-            optional: record?.optional ?? (record?.id === "ninja.poe1.discovery"
-              && /^https:\/\/poe\.ninja\/api\/data\/(currencyoverview|itemoverview)\?/.test(record?.url)),
+            optional: record?.optional ?? ((record?.id === "ninja.poe1.discovery"
+              && /^https:\/\/poe\.ninja\/api\/data\/(currencyoverview|itemoverview)\?/.test(record?.url))
+              || recoveredLeagueProbe(record, records[i + 1], league.name)),
           })) : provenance.sources;
           checkSourceRecords(report, `${label}/${manifest.sources}`, sources, {
             requiredPrefixes: [...claimedSources],

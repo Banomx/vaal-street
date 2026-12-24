@@ -192,6 +192,60 @@ const codes = (result) => result.checks.filter((check) => check.level !== "ok").
 
 assert.equal((await validatePoe1(await poe1Tree())).publishable, true, "a healthy tree publishes");
 
+// Archived leagues still undergo data checks, but they neither cause nor
+// rescue an hourly outage. Older indexes may retain a pre-rollover stale flag.
+{
+  const dir = await poe1Tree();
+  const index = JSON.parse(await readFile(path.join(dir, "index.json"), "utf8"));
+  const archive = { name: "Mirage", slug: "Mirage", group: "previous", stale: true, files: { prices: "prices.json" } };
+  const standard = { name: "Standard", slug: "Standard", group: "current", files: { prices: "prices.json" } };
+  for (const league of [archive, standard]) {
+    await write(path.join(dir, league.slug, "prices.json"), { generatedAt: ago(48), prices: { "Chaos Orb": { c: 1 } } });
+  }
+  const validate = async (leagues) => {
+    await write(path.join(dir, "index.json"), { ...index, leagues });
+    return validatePoe1(dir);
+  };
+  assert.ok(!codes(await validate([standard, archive])).includes("stale-leagues"));
+  const partial = await validate([...index.leagues, { ...standard, stale: true }, archive]);
+  const stale = partial.checks.find((check) => check.code === "stale-leagues");
+  assert.deepEqual(stale.detail, ["Standard"]);
+  assert.match(stale.message, /1 of 2 current/);
+  assert.ok(codes(await validate([{ ...standard, stale: true }, { ...archive, stale: false }])).includes("all-stale"));
+  assert.equal((await validate([archive])).publishable, false, "an archive-only deployment cannot replace the site");
+  await write(path.join(dir, "Mirage", "prices.json"), { generatedAt: ago(48), prices: { "Chaos Orb": { c: 0 } } });
+  assert.ok(codes(await validate([standard, archive])).includes("price-not-positive"));
+}
+
+// An unsupported league alias can be recovered by the next request. Empty
+// results are legitimate for an inactive market. Never forgive other errors.
+{
+  const request = (league, status, type = "Fossil") => sourceRecord({
+    id: "ninja.poe1.exchange", endpointFamily: "exchange", requestedType: type,
+    url: "https://poe.ninja/poe1/api/economy/exchange/current/overview?league=" + encodeURIComponent(league) + "&type=" + type,
+    requestedAt: ago(0), ok: status === 200, status, rawRows: 0,
+  });
+  const probe = request("miragehc", 404);
+  const retry = request("Hardcore Mirage", 200);
+  const warns = async (sources) => {
+    const dir = await poe1Tree((t) => {
+      t.index.schemaVersion = 2;
+      t.index.leagues[0].name = "Hardcore Mirage";
+      t.index.leagues[0].files = { prices: "prices.json", sources: "sources.json" };
+      t.sources = { schemaVersion: 2, generatedAt: ago(0), sources,
+        metadataCoverage: [{ family: "scarabs", total: 1, byPath: 1, byName: 0, ambiguous: 0, unmatched: 0 }] };
+    });
+    return codes(await validatePoe1(dir)).includes("source-request-failed");
+  };
+  assert.equal(await warns([probe, retry]), false);
+  assert.equal(await warns([request("Hardcore Mirage", 410), request("miragehc", 200)]), false);
+  for (const attempts of [
+    [retry, probe], [probe, request("Mirage", 200)], [probe, request("Hardcore Mirage", 200, "Currency")],
+    [request("otherhc", 404), retry], [request("miragehc", 500), retry], [request("miragehc", 429), retry],
+    [probe, { ...retry, url: retry.url.replace("exchange", "stash") }], [probe, request("Hardcore Mirage", 404)],
+  ]) assert.equal(await warns(attempts), true, JSON.stringify(attempts));
+}
+
 // Changing trade volume changes the share of quotes carrying direct IDs.
 // Check the actual fallback identities before interpreting that drop.
 {
