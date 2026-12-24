@@ -38,7 +38,7 @@ import {
   CROSS_CHECK, EXCHANGE_TYPES, LEGACY_TYPES, STASH_CURRENCY_TYPES, STASH_ITEM_TYPES,
 } from "./endpoints.mjs";
 import { nameIndex } from "../shared/repoe.mjs";
-import { enrichFromRepoe } from "./enrich.mjs";
+import { enrichFromRepoe, reviewFamilyMetadata } from "./enrich.mjs";
 import {
   changesFromSparkline, chaosDivisor, currencyEvidence, evidenceFrom, exchangeNamesById,
   exchangeRows, isBaseVariant, normKey, slugToName,
@@ -2003,6 +2003,29 @@ async function main() {
   console.log(`Done. Wrote ${written.length} league(s) (${fresh} current markets refreshed) to ${OUT}`);
 }
 
+// The same archived leagues can be retained across both fetch and reuse runs.
+// Review them in staging without requesting a new quote or changing its age.
+async function reviewSavedMetadata(league) {
+  const dir = path.join(OUT, league.slug);
+  const file = path.join(dir, "sources.json");
+  const provenance = await readJson(file);
+  if (!Array.isArray(provenance?.metadataCoverage)) return;
+  let changed = false;
+  for (const row of provenance.metadataCoverage) {
+    const category = CATEGORY_BY_KEY[row.family];
+    if (!category?.file) continue;
+    const classification = provenance.classification?.find((entry) => entry.family === row.family);
+    if (!row.unmatched && !row.ambiguous && !(row.family === "fossils" && classification?.name)) continue;
+    const target = path.join(dir, category.file);
+    const snapshot = await readJson(target);
+    if (!Array.isArray(snapshot?.items)) continue;
+    const { repaired, reclassified } = reviewFamilyMetadata(snapshot.items, row, classification, league.group === "previous");
+    if (repaired) await writeFile(target, JSON.stringify(snapshot));
+    if (repaired || reclassified) changed = true;
+  }
+  if (changed) await writeFile(file, JSON.stringify(provenance));
+}
+
 /* Generate into staging, gate the result, and promote only on success.
    Failure leaves FINAL_OUT intact. CI saves that validated fallback separately
    from site deployment, so the other game's update can still be published. */
@@ -2014,8 +2037,9 @@ async function run() {
   OUT = stage.dir;
   try {
     await main();
-    const report = await validatePoe1(OUT, { previousDir: FINAL_OUT, report: new QualityReport({ game: "poe1" }) });
     const index = await readJson(path.join(OUT, "index.json"));
+    for (const league of index?.leagues || []) await reviewSavedMetadata(league);
+    const report = await validatePoe1(OUT, { previousDir: FINAL_OUT, report: new QualityReport({ game: "poe1" }) });
     const primary = index?.leagues?.find((league) => !league.stale && league.group === "current");
     if (primary) {
       try { await checkCuratedCoverage(OUT, FINAL_OUT, report, { league: primary.slug }); }

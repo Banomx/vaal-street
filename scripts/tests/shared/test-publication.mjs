@@ -192,6 +192,43 @@ const codes = (result) => result.checks.filter((check) => check.level !== "ok").
 
 assert.equal((await validatePoe1(await poe1Tree())).publishable, true, "a healthy tree publishes");
 
+// Changing trade volume changes the share of quotes carrying direct IDs.
+// Check the actual fallback identities before interpreting that drop.
+{
+  const market = (direct, change = () => {}) => poe1Tree((t) => {
+    t.index.schemaVersion = 2;
+    t.index.leagues[0].files = { prices: "prices.json", sources: "sources.json" };
+    t.scarabs.items = Array.from({ length: 10 }, (_, i) => {
+      const id = "Metadata/Items/Scarabs/Scarab" + i;
+      const quote = direct ? { id, identity: "metadata-path", exchangeSource: "GGG" }
+        : { id: "scarab-" + i, identity: "name", metadataPath: id };
+      return { name: "Scarab " + i, chaosValue: 1, ...quote };
+    });
+    t.sources = {
+      schemaVersion: 2, generatedAt: ago(0),
+      sources: [sourceRecord({ id: "ninja.poe1.exchange", endpointFamily: "exchange",
+        url: "https://example.test/overview", requestedAt: ago(0) })],
+      metadataCoverage: [{ family: "scarabs", total: 10, byPath: direct ? 10 : 0, byName: direct ? 0 : 10,
+        ambiguous: 0, unmatched: 0 }],
+    };
+    change(t.scarabs.items, t.sources.metadataCoverage[0]);
+  });
+  const previousDir = await market(true);
+  const check = async (change) => codes(await validatePoe1(await market(false, change), { previousDir }));
+  assert.deepEqual(await check(), [], "same paths from provider quotes are still resolved");
+  for (const bad of [{ exchangeSource: "GGG" }, { metadataPath: null }, { metadataPath: "Metadata/Wrong" }]) {
+    assert.ok((await check(([first]) => Object.assign(first, bad))).includes("metadata-path-regressed"));
+  }
+  const unresolved = await check((items, row) => {
+    row.byName = 8;
+    row.ambiguous = 2;
+    for (const item of items.slice(0, 2)) item.identity = "name-ambiguous";
+  });
+  for (const code of ["metadata-unresolved", "metadata-coverage-regressed", "metadata-path-regressed"]) {
+    assert.ok(unresolved.includes(code), code);
+  }
+}
+
 for (const [status, warns] of [[404, false], [500, true]]) {
   const dir = await poe1Tree((t) => {
     t.index.schemaVersion = 2;

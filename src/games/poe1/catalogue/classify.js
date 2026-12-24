@@ -42,8 +42,11 @@ const METADATA_RULES = {
   scarabs: (item) => has(item, "scarab") || classIs(item, "Scarab"),
   astrolabes: (item) => astrolabePath(item) || has(item, "astrolabe") || classIs(item, "Astrolabe"),
   catalysts: (item) => has(item, "catalyst") || has(item, "jewel_catalyst") || classIs(item, "Catalyst"),
-  fossils: (item) => has(item, "fossil") || has(item, "delve_fossil") || classIs(item, "DelveSocketableCurrency", "Fossil"),
-  resonators: (item) => has(item, "resonator") || has(item, "delve_stackable_socketable_currency") || classIs(item, "DelveStackableSocketableCurrency", "Resonator"),
+  // Fossils have generic currency tags. The socketable classes are resonators.
+  fossils: (item) => /^Metadata\/Items\/Currency\/CurrencyDelveCrafting[A-Za-z0-9_]+$/.test(metadataPath(item))
+    || has(item, "fossil") || has(item, "delve_fossil") || classIs(item, "Fossil"),
+  resonators: (item) => has(item, "resonator") || has(item, "delve_stackable_socketable_currency")
+    || classIs(item, "DelveSocketableCurrency", "DelveStackableSocketableCurrency", "Resonator"),
 };
 
 /* Reviewed exceptions. Empty on purpose: every family currently resolves from

@@ -57,15 +57,21 @@ market do not widen the search. Recovered entries carry their actual
 hand-set prices.
 
 RePoE's `base_items.min.json` maps GGG Metadata paths to display names and tags.
-It contributes no prices. PoE 1 Astrolabes are classified by GGG's
-`Metadata/Items/Currency/Astrolabe*` ID family before tags/classes or display
-names; the current export gives them only generic currency tags and class.
-New variants within that family need no name-list update. The poe.ninja
-Astrolabe adapter resolves metadata before filtering, so a renamed label can
-still qualify. Direct GGG IDs retain path identity; paths resolved through a
-unique display-name match help classification but cannot confirm a rename.
-Name patterns remain an explicitly reported fallback when metadata is absent. If either the GGG digest or the name mapping is
-unavailable, the snapshot completes with poe.ninja and poe.watch instead.
+It contributes no prices. PoE 1 classifies Astrolabes and fossils by their
+`Metadata/Items/Currency/Astrolabe*` and `CurrencyDelveCrafting*` paths because
+both have generic currency tags. The poe.ninja Astrolabe adapter resolves
+metadata before filtering so a renamed label can still qualify. If the GGG
+digest or mapping is unavailable, the snapshot uses poe.ninja and poe.watch.
+
+During fetch and reuse, `scripts/poe1/enrich.mjs` checks unresolved exchange
+rows against the family, exact label and provider ID. The four Chaotic
+Resonator codes identify the stackable variants. Only previous leagues use
+the historical scarab, Astrolabe and tattoo labels. See the RePoE exports for
+[3.27](https://github.com/repoe-fork/repoe-fork.github.io/blob/2570e6beb4804eb8039ae2845db19321d171ea3c/data/base_items.json)
+and [3.28](https://github.com/repoe-fork/repoe-fork.github.io/blob/220a34f7598c37e6693d45304faa27c558a0d535/data/base_items.json).
+These matches count as `byName`. They cannot confirm a rename, move prices
+between items or update observation times. Rows restored solely from history
+stay outside source coverage.
 
 Each deployed JSON file records `schemaVersion` and `generatedAt`; files using
 GGG also record `gggHour`, the newest completed market hour used by the
@@ -218,8 +224,12 @@ the records in `prices.json`. Both include Metadata coverage. Publication fails
 when a selected source has no successful matching provenance record; coverage
 accounting, meaningful ambiguity/unmatched rates, path-coverage regressions and
 true rejection spikes are surfaced in `quality.json`. A unique display-name
-match is lower-confidence provenance and stays counted, but is not itself an
-incomplete dataset when ambiguity and unmatched coverage remain low.
+match carries lower confidence than a source-supplied path. PoE 1 checks a
+drop in direct IDs against the previous family snapshot. Fewer completed
+trades can shift quotes to providers that supply only a slug or numeric ID.
+The shift is expected when every quote resolves, the counts agree and the
+overlapping fallback items retain their paths. Unresolved items and GGG
+quotes missing their IDs still count toward regression checks.
 
 New snapshots use schema version 2 for these stronger provenance contracts.
 Readers and validators continue accepting version 1 while checked-in and older

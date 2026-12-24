@@ -175,6 +175,27 @@ function checkStaleCarry(report, label, prices) {
   }
 }
 
+// Only completed GGG trades supply direct IDs. A quiet hour can replace them
+// with provider IDs even when every item still resolves to the same path.
+function sourceMixChanged(row, { items, previous } = {}) {
+  if (row.ambiguous || row.unmatched || items?.length !== row.total || !Array.isArray(previous)) return false;
+  const direct = (item) => [item.gggId, item.id].find((id) => typeof id === "string" && id.startsWith("Metadata/"));
+  const prior = new Map(previous.map((item) => [item.name, direct(item) || item.metadataPath]));
+  let byName = 0;
+  let compared = 0;
+  for (const item of items) {
+    if (item.identity === "metadata-path" && direct(item)) continue;
+    if (item.identity !== "name" || !item.id || direct(item) || item.exchangeSource === "GGG"
+      || typeof item.metadataPath !== "string" || !item.metadataPath.startsWith("Metadata/")) return false;
+    if (prior.has(item.name)) {
+      if (prior.get(item.name) !== item.metadataPath) return false;
+      compared += 1;
+    }
+    byName += 1;
+  }
+  return compared > 0 && byName === row.byName && items.length - byName === row.byPath;
+}
+
 export async function validatePoe1(dir, { previousDir = null, report = new QualityReport({ game: "poe1" }) } = {}) {
   const index = await readJsonFile(path.join(dir, "index.json"));
   if (!index) {
@@ -267,11 +288,16 @@ export async function validatePoe1(dir, { previousDir = null, report = new Quali
       }
     }
 
+    const families = new Map();
     for (const key of FAMILY_KEYS) {
       const snapshot = await readJsonFile(path.join(leagueDir, `${key}.json`));
       if (!snapshot) continue; // a family a league genuinely has no market for
       if (!checkSnapshotEnvelope(report, `${label}/${key}.json`, snapshot)) continue;
       const items = Array.isArray(snapshot.items) ? snapshot.items : [];
+      if (previousDir && items.some((item) => item.identity === "name")) {
+        const before = await readJsonFile(path.join(previousDir, league.slug, key + ".json"));
+        families.set(key, { items, previous: before?.items });
+      }
       const names = items.map((item) => item.name);
       const duplicates = names.filter((name, index) => names.indexOf(name) !== index);
       if (duplicates.length) {
@@ -339,6 +365,7 @@ export async function validatePoe1(dir, { previousDir = null, report = new Quali
           checkMetadataCoverage(report, `${label}/${manifest.sources}`, provenance.metadataCoverage, {
             classifications: provenance.classification,
             previous: previousProvenance?.metadataCoverage,
+            isSourceMixChange: (row) => sourceMixChanged(row, families.get(row.family)),
           });
         }
       }

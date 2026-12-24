@@ -264,7 +264,9 @@ export function checkSourceRecords(report, label, records, { requiredPrefixes = 
   }
 }
 
-export function checkMetadataCoverage(report, label, coverage, { classifications = [], previous = null } = {}) {
+export function checkMetadataCoverage(report, label, coverage, {
+  classifications = [], previous = null, isSourceMixChange = null,
+} = {}) {
   const rows = Array.isArray(coverage) ? coverage : coverage ? [coverage] : [];
   const previousRows = Array.isArray(previous) ? previous : previous ? [previous] : [];
   const previousByFamily = new Map(previousRows.map((row) => [row.family || "prices", row]));
@@ -294,7 +296,7 @@ export function checkMetadataCoverage(report, label, coverage, { classifications
         if (unresolved > beforeUnresolved + 0.15) {
           report.warn("metadata-coverage-regressed", `${label}/${family}: unresolved identity rose from ${Math.round(beforeUnresolved * 100)}% to ${Math.round(unresolved * 100)}%`);
         }
-        if (beforeByPath > nowByPath + 0.2) {
+        if (beforeByPath > nowByPath + 0.2 && !isSourceMixChange?.(row)) {
           report.warn("metadata-path-regressed", `${label}/${family}: Metadata-path identity fell from ${Math.round(beforeByPath * 100)}% to ${Math.round(nowByPath * 100)}%`);
         }
       }

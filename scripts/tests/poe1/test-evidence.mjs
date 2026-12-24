@@ -133,7 +133,7 @@ assert.equal(shape.named, 3);
 assert.ok(shape.warnings.length, "a dictionary far below a full export says so instead of passing silently");
 
 /* ---- RePoE: match confidence and coverage are reported ---- */
-const { enrichFromRepoe } = await import("../../poe1/enrich.mjs");
+const { enrichFromRepoe, reviewFamilyMetadata } = await import("../../poe1/enrich.mjs");
 const twins = {
   "Metadata/Items/TwinA": { name: "Twin", item_class: "Ring", tags: ["ring"] },
   "Metadata/Items/TwinB": { name: "Twin", item_class: "Amulet", tags: ["amulet"] },
@@ -168,8 +168,53 @@ assert.equal(astroCoverage.byPath, 1);
 assert.equal(astroCoverage.byName, 1);
 assert.equal(astroItems[0].identity, "metadata-path");
 assert.equal(astroItems[1].identity, "name", "name-resolved metadata cannot establish rename continuity");
-const { classifyItem: classifyAstro } = await import("../../../src/games/poe1/catalogue/classify.js");
-assert.equal(classifyAstro(astroItems[1], "astrolabes").confidence, "metadata", "classification uses the resolved family, not the label suffix");
+const { classifyItem, classificationCoverage } = await import("../../../src/games/poe1/catalogue/classify.js");
+const { stableId } = await import("../../../src/games/poe1/catalogue/catalogue.js");
+assert.equal(classifyItem(astroItems[1], "astrolabes").confidence, "metadata", "classification uses the resolved family, not the label suffix");
+
+const fossilPath = "Metadata/Items/Currency/CurrencyDelveCraftingChaos";
+for (const item of [{ id: fossilPath }, { metadataPath: fossilPath, identity: "name" }]) {
+  assert.equal(classifyItem({ ...item, name: "New Label" }, "fossils").confidence, "metadata");
+}
+assert.equal(classifyItem({ name: "New Label", id: fossilPath + "/Other" }, "fossils").match, false);
+assert.equal(classifyItem({ name: "Old Resonator", itemClass: "DelveSocketableCurrency" }, "fossils").match, false);
+const fossilClass = { total: 1, metadata: 0, name: 1, exception: 0, nameOnly: ["Aberrant Fossil"] };
+reviewFamilyMetadata([{ name: "Aberrant Fossil", id: fossilPath }, { name: "History Only Fossil" }],
+  { family: "fossils" }, fossilClass, true);
+assert.deepEqual(fossilClass, { total: 1, metadata: 1, name: 0, exception: 0, nameOnly: [] });
+
+const retired = [
+  { id: "breach-scarab", name: "Breach Scarab", chaosValue: 0.17 },
+  { id: "other", name: "Breach Scarab of Snares" },
+  { id: "unknown-scarab", name: "Unknown Scarab" },
+];
+const archiveCoverage = { family: "scarabs", ...enrichFromRepoe(retired, {}) };
+const archiveClass = classificationCoverage(retired, "scarabs");
+assert.equal(reviewFamilyMetadata(retired, archiveCoverage, archiveClass, false).repaired, 0,
+  "old labels must not enter the current dictionary");
+assert.deepEqual(reviewFamilyMetadata(retired, archiveCoverage, archiveClass, true), { repaired: 1, reclassified: 1 });
+assert.deepEqual(archiveCoverage.unmatchedNames, ["Breach Scarab of Snares", "Unknown Scarab"]);
+assert.equal(archiveCoverage.byName, 1);
+assert.equal(archiveCoverage.byPath, 0);
+assert.equal(retired[0].metadataPath, "Metadata/Items/Scarabs/ScarabBreachNew1");
+assert.equal(retired[0].chaosValue, 0.17);
+assert.equal(stableId(retired[0]), null, "an old label cannot link a replacement scarab to its price history");
+assert.deepEqual(reviewFamilyMetadata(retired, archiveCoverage, archiveClass, true), { repaired: 0, reclassified: 0 });
+
+const resonators = [
+  { name: "Potent Chaotic Resonator", id: "potent-chaotic-resonator" },
+  { name: "Prime Chaotic Resonator", id: 17 },
+];
+const variants = {};
+for (const [index, { name }] of resonators.entries()) {
+  variants["Metadata/Items/Delve/DelveSocketableCurrencyReroll" + (index + 1) * 2] = { name };
+  variants["Metadata/Items/Delve/DelveStackableSocketableCurrencyReroll" + (index + 1) * 2] = { name };
+}
+const resonatorCoverage = { family: "resonators", ...enrichFromRepoe(resonators, variants) };
+assert.equal(reviewFamilyMetadata(resonators, resonatorCoverage, null, false).repaired, 1);
+assert.equal(resonators[0].metadataPath, "Metadata/Items/Delve/DelveStackableSocketableCurrencyReroll2");
+assert.equal(stableId(resonators[0]), null);
+assert.deepEqual(resonatorCoverage.ambiguousNames, ["Prime Chaotic Resonator"], "unverified provider variants remain ambiguous");
 
 const scoreNow = Date.now();
 assert.ok(
@@ -206,8 +251,8 @@ const threadCoverage = enrichFromRepoe(threadItems, patched);
 assert.equal(threadCoverage.byPath, 1);
 assert.equal(threadCoverage.byName, 1);
 assert.equal(threadItems[1].identity, "name", "name resolution cannot claim a confirmed rename");
-assert.equal(classifyAstro(threadItems[0], "threads").confidence, "metadata");
-assert.equal(classifyAstro({id:"Metadata/Items/Jewels/Test",name:"Abyss Thread",itemClass:"Jewel"}, "threads").match,false);
+assert.equal(classifyItem(threadItems[0], "threads").confidence, "metadata");
+assert.equal(classifyItem({id:"Metadata/Items/Jewels/Test",name:"Abyss Thread",itemClass:"Jewel"}, "threads").match,false);
 const officialThreads = buildGggLeagueSnapshot([{
  league:"Covens", market_pair:["Metadata/Items/Threads/ThreadAbyss",CHAOS_ID],
  volume_traded:{["Metadata/Items/Threads/ThreadAbyss"]:100,[CHAOS_ID]:50},
