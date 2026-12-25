@@ -3,6 +3,7 @@ import GameSwitcher from "../../shared/ui/GameSwitcher.jsx";
 import { AppHeader, AppTabs, SourceStrip, LoadingPanel } from "../../shared/ui/AppShell.jsx";
 import SnapshotNotice from "../../shared/ui/SnapshotNotice.jsx";
 import StockMarket from "./features/stock/StockMarket.jsx";
+import CastleAtlas from "./features/castles/CastleAtlas.jsx";
 import ProfitFinder from "./features/finder/ProfitFinder.jsx";
 import Conversions from "./features/conversions/Conversions.jsx";
 import "./features/finder/profit.css";
@@ -179,18 +180,19 @@ export default function Poe2App({ activeGame, onGameChange }) {
               {leagues.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
             </select>
           </label>
-          <div className="app-control p2-control">
+          {tab !== "castles" && <div className="app-control p2-control">
             <span>Currency</span>
             <div className="app-segmented p2-segmented" aria-label="Display currency">
               {[['exalted', 'Exalted'], ['chaos', 'Chaos'], ['divine', 'Divine'], ['smart', 'Smart']].map(([value, label]) => (
                 <button key={value} className={currency === value ? "on" : ""} aria-pressed={currency === value} onClick={() => setCurrency(value)}>{label}</button>
               ))}
             </div>
-          </div>
+          </div>}
       </AppHeader>
       <AppTabs className="p2-tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>Overview</button>
         <button className={tab === "stocks" ? "on" : ""} onClick={() => openTab("stocks")}>Stock Market</button>
+        <button className={tab === "castles" ? "on" : ""} onClick={() => openTab("castles")}>Castle atlas</button>
         <button data-short="P/h" className={tab === "finder" ? "on" : ""} onClick={() => openTab("finder")}>Profit finder</button>
         <button className={tab === "farms" ? "on" : ""} onClick={() => setTab("farms")}>Popular farms</button>
         <button className={tab === "ledger" ? "on" : ""} onClick={() => setTab("ledger")}>Farm ledger</button>
@@ -200,7 +202,7 @@ export default function Poe2App({ activeGame, onGameChange }) {
         <button className={tab === "prices" ? "on" : ""} onClick={() => setTab("prices")}>Price tracker</button>
         <button className={tab === "activity" ? "on" : ""} onClick={() => setTab("activity")}>Unusual activity</button>
       </AppTabs>
-      <div className="p2-notices">
+      {tab !== "castles" && <div className="p2-notices">
         {verdict?.level !== "notice" && <SnapshotNotice verdict={verdict} />}
         {currentOnly && (
           <SourceStrip className="app-source-strip--spaced" tone="notice">
@@ -210,8 +212,9 @@ export default function Poe2App({ activeGame, onGameChange }) {
               stored snapshot.</li></ul>
           </SourceStrip>
         )}
-      </div>
-      {prices === null && <LoadingPanel label={`Loading ${league || "PoE 2"} markets…`} />}
+      </div>}
+      {tab === "castles" && <CastleAtlas key={league} league={league} leagues={leagues} onLeague={setLeague} />}
+      {tab !== "castles" && prices === null && <LoadingPanel label={`Loading ${league || "PoE 2"} markets…`} />}
       {prices !== null && <>
       {tab === "overview" && <Overview league={league || "Standard"} priceData={prices} exchange={exchangeMarkets} history={priceHistory} exchangeHistory={exchangeHistory} currency={currency} chaosExalted={rates.chaosExalted} rateSummary={rates.summary}
         onOpenTab={openTab} />}
@@ -230,7 +233,7 @@ export default function Poe2App({ activeGame, onGameChange }) {
       {tab === "prices" && <PriceTracker key={league} initialName={marketTarget?.name} league={league || "Standard"} priceData={prices} history={priceHistory} currency={currency} rateSummary={rates.summary} />}
       {tab === "activity" && <UnusualActivity league={league} history={exchangeHistory} onOpenMarket={openTab} />}
       </>}
-      {verdict?.level === "notice" && <div className="p2-notices"><SnapshotNotice verdict={verdict} /></div>}
+      {tab !== "castles" && verdict?.level === "notice" && <div className="p2-notices"><SnapshotNotice verdict={verdict} /></div>}
       <footer className="p2-art-credit" aria-label="Artwork credit">
         <a href="https://www.pathofexile.com/forum/view-thread/3907125" target="_blank" rel="noopener noreferrer">Atziri&rsquo;s Chamber · Roman Kuprianov · © Grinding Gear Games</a>
       </footer>

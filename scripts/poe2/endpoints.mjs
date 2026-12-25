@@ -12,6 +12,7 @@
 
 export const VERIFIED = "2026-08-21";
 export const DOCS_URL = "https://poe.ninja/docs/api";
+export const CASTLE_API = "https://web.poecdn.com/api/endgame-castles/";
 
 export const FAMILIES = {
   exchange: {

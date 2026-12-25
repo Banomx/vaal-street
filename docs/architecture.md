@@ -231,9 +231,9 @@ The shift is expected when every quote resolves, the counts agree and the
 overlapping fallback items retain their paths. Unresolved items and GGG
 quotes missing their IDs still count toward regression checks.
 
-New snapshots use schema version 2 for these stronger provenance contracts.
-Readers and validators continue accepting version 1 while checked-in and older
-deployed snapshots age out naturally.
+Schema version 2 introduced these provenance checks. PoE 2 now writes
+version 3 with an optional castle map. Its readers and validators also
+accept versions 1 and 2. PoE 1 continues to read versions 1 and 2.
 
 ## Snapshot contract in the browser
 
@@ -317,6 +317,7 @@ src/
       config.js                PoE 2 data namespace, schema versions, files
       shared/                  reusable PoE 2-only UI such as the market browser
       features/overview/       PoE 2 landing briefing and feature registry
+      features/castles/        Conquerors of Wraeclast map, filters and connections
       features/bosses/         PoE 2 boss UI, EV model and curated rates
       features/farms/          tablet indices and per-map cost plans
       features/ledger/         saved sessions, strategy totals and loot repricing
@@ -429,11 +430,48 @@ keeps its previous quotes and timestamps. Other leagues can still refresh.
 If none refresh, the run fails. An hour with prices but no completed GGG trades
 adds a price observation and leaves the exchange history at its last trade.
 Earlier leagues keep their saved histories. Missing or invalid retained data
-still fails validation. Fresh and reuse runs can repair a retained schema-2
+still fails validation. Fresh and reuse runs can repair a retained schema-2 or schema-3
 snapshot when all items were unmatched and it has no successful RePoE source.
 The repair updates selected and per-source item metadata, records the dictionary
 hash and recalculates coverage. If the dictionary is unavailable or resolves no
 items, the original snapshot and its quality warning remain.
+
+For Conquerors of Wraeclast and its HC league, `scripts/poe2/castles.mjs`
+requests `https://web.poecdn.com/api/endgame-castles/<encoded league>`
+on the hourly run. Each league has its own optional `castles.json`. Its
+timestamp comes from GGG's `meta.last_update`. A failed, incomplete or older
+response keeps the last valid map and its original time. Code-only deploys
+reuse existing maps. The Castle atlas tab loads the selected map on demand,
+positions castles by block, and draws each reported connection once. A front
+line castle has at least one neighbour held by another faction.
+
+The 2.5D map uses `features/castles/terrain.js` to project block coordinates,
+measure space for each marker and place labels. The terrain selector defaults
+to Highlands and saves the choice in `vaal-street.poe2.castle-terrain.v1`.
+Switching to Painted preserves the camera, castle selection and filters.
+`AtlasMap.jsx` selects images using board width, zoom and device pixel ratio.
+Both terrains use 1920 × 1024 through 1920 physical pixels and 4050 × 2160
+through 4050 pixels. Larger views use the native 6000 × 3200 Highlands render
+or the original painting enlarged to 6750 × 3600. `AtlasImage.jsx` keeps the
+last available image visible while a sharper version loads or if it fails.
+
+`Fortress.jsx` uses `castle-<faction>-small.webp` for markers up to 112 physical
+pixels wide and `castle-<faction>-hd.webp` for larger markers, filters and details.
+Keep the same crop, outline and ground anchor in both sizes. In tight rows,
+the marker's hit ellipse prevents roofs from blocking adjacent castle bases.
+
+`PrecursorFortress.jsx` uses 384 × 256, 960 × 640 and 3072 × 2048 versions
+of the same in-game composite. Keep the three tower bases parallel to
+the inner wall and the pillars vertical when replacing the artwork. Remove
+in-game waypoints and their paths from the cutouts.
+The Origin Tower sits behind the inner wall and
+the Burning Monolith is built into it. The southern wall runs from between
+castles #30 and #62 toward #75 on the Conquerors map. Hardcore
+has a different castle layout, so `fortressPosition` places the landmark
+farther south. Both leagues use the same orientation. GGG supplies castle
+blocks and links. The fortress position is approximate and the terrain is decorative.
+Selecting the fortress centres the view on it while preserving the selected
+castle and filters.
 
 The PoE 2 generator uses the selected Divine Orb quote for conversion, falling
 back to the completed trade rate and then a feed rate. When loading older

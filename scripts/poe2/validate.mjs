@@ -17,10 +17,11 @@ import {
   orderedUnique, readJsonFile, writeJsonFile,
 } from "../shared/dataset.mjs";
 import { isPlaceholderName } from "./prices.mjs";
+import { validAtlas } from "./castles.mjs";
 import { PRICE_HISTORY_HOURLY_HOURS, PRICE_HISTORY_MAX_DAYS } from "./history.mjs";
 
-export const POE2_SCHEMA_VERSION = 2;
-export const SUPPORTED_SCHEMA_VERSIONS = [1, 2];
+export const POE2_SCHEMA_VERSION = 3;
+export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, 3];
 
 /* Exalted is the unit every PoE 2 price is quoted in, so its own price is 1 by
    construction. Anything else means a conversion ran the wrong way and every
@@ -224,6 +225,14 @@ export async function validatePoe2(dir, { previousDir = null, report = new Quali
       report.fail("index-files", `${label}: index entry has no files map — the browser cannot follow it`);
     }
     const leagueDir = path.join(dir, league.slug);
+    if (files.castles) {
+      const atlas = await readJsonFile(path.join(leagueDir, files.castles));
+      if (!validAtlas(atlas, league.name) || !SUPPORTED_SCHEMA_VERSIONS.includes(atlas.schemaVersion)) {
+        report.fail("castles-invalid", label + "/castles.json has invalid or mismatched castle data");
+      } else {
+        checkSourceRecords(report, label + "/castles.json", atlas.sources, { requiredPrefixes: ["ggg.poe2.castles"] });
+      }
+    }
 
     const snapshot = await readJsonFile(path.join(leagueDir, files.prices || "prices.json"));
     if (!snapshot) {

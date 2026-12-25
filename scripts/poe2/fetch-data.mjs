@@ -12,6 +12,8 @@ import { QualityReport, USER_AGENT, clearAbandonedStages, collapsed, createStage
 import { POE2_SCHEMA_VERSION, validatePoe2 } from "./validate.mjs";
 import { fetchResource } from "../shared/http.mjs";
 import { EXCHANGE_TYPES, STASH_TYPES } from "./endpoints.mjs";
+import { collectAtlas, validAtlas } from "./castles.mjs";
+import { castleLeague } from "../../src/games/poe2/features/castles/castles.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /* `OUT` is a staging directory for the length of a run and only becomes the
@@ -57,6 +59,7 @@ export const LEAGUE_FILES = {
   priceHistory: "price-history.json",
   exchangeMarkets: "exchange-markets.json",
   exchangeHistory: "exchange-history.json",
+  castles: "castles.json",
 };
 
 async function existingLeagueFiles(slug) {
@@ -81,7 +84,7 @@ async function loadItemDictionary() {
 // path as a source-supplied path would overstate identity confidence.
 function missingDictionary(snapshot) {
   const coverage = snapshot?.metadataCoverage;
-  return snapshot?.schemaVersion === POE2_SCHEMA_VERSION
+  return snapshot?.schemaVersion >= 2 && snapshot.schemaVersion <= POE2_SCHEMA_VERSION
     && coverage?.total > 0 && coverage.unmatched === coverage.total
     && !snapshot.sources?.some((source) => source.endpointFamily === "repoe" && source.ok)
     && Object.values(snapshot.prices || {}).every((entry) => !entry.identityConfidence);
@@ -173,6 +176,13 @@ async function reuseDeployment() {
       ?? await readJsonFile(join(OUT, slug, LEAGUE_FILES.exchangeMarkets));
 
     const entry = deployedLeagues.find((league) => league.slug === slug);
+    if (entry?.files?.castles && castleLeague(entry.name)) {
+      const deployed = await tryGetJson(url(LEAGUE_FILES.castles));
+      const target = join(OUT, slug, LEAGUE_FILES.castles);
+      const local = await readJsonFile(target);
+      if (validAtlas(deployed, entry.name) && (!validAtlas(local, entry.name)
+        || Date.parse(deployed.generatedAt) >= Date.parse(local.generatedAt))) await writeJson(target, deployed);
+    }
     staged.push({
       league: {
         name: entry?.name || prices.league || slug,
@@ -195,11 +205,8 @@ async function reuseDeployment() {
     league.files = await existingLeagueFiles(league.slug);
   }
   await writeJson(join(OUT, "index.json"), {
-    // A code-only deployment may be carrying version-1 snapshots from the
-    // previous build. Do not relabel that tree as schema 2; the next fresh run
-    // upgrades it after producing and validating the new provenance contract.
-    schemaVersion: staged.every((entry) => entry.files.prices?.schemaVersion === POE2_SCHEMA_VERSION)
-      ? POE2_SCHEMA_VERSION : 1,
+    // Reuse keeps the oldest price contract present in the recovered tree.
+    schemaVersion: Math.min(POE2_SCHEMA_VERSION, ...staged.map(({ files }) => files.prices.schemaVersion ?? 1)),
     generatedAt: new Date().toISOString(),
     leagues: staged.map((entry) => entry.league),
   });
@@ -417,6 +424,19 @@ async function main(report) {
     leagues.push({ ...previous, group: ended ? "previous" : previous.group, files: await existingLeagueFiles(previous.slug) });
     refreshed.add(previous.slug);
     console.log(`Retained ${previous.name}: existing snapshot and history (not refreshed)`);
+  }
+  // Castle control changes independently of exchange prices. Collect it
+  // even when a thin league retained its previous market snapshot.
+  for (const league of leagues) {
+    if (league.group === "previous" || !castleLeague(league.name)) continue;
+    const target = join(OUT, league.slug, LEAGUE_FILES.castles);
+    const atlas = await collectAtlas(league.name, await readJsonFile(target), POE2_SCHEMA_VERSION);
+    if (atlas.failure) {
+      report.warn("castle-feed", league.name + "/castles.json has no usable castle feed", [atlas.failure]);
+      continue;
+    }
+    await writeJson(target, atlas);
+    league.files.castles = LEAGUE_FILES.castles;
   }
   await writeJson(join(OUT, "index.json"), { schemaVersion: POE2_SCHEMA_VERSION, generatedAt: new Date().toISOString(), leagues });
 }

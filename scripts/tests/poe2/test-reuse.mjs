@@ -213,6 +213,13 @@ const freshScript = `
     const u = new URL(String(url));
     const json = (value) => new Response(JSON.stringify(value), { status: 200 });
     if (u.hostname === 'repoe.test') return json(catalogue);
+    if (u.hostname === 'web.poecdn.com' && u.pathname.startsWith('/api/endgame-castles/')) {
+      const hardcore = decodeURIComponent(u.pathname).endsWith('/HC ' + season);
+      return json({ meta: { last_update: new Date().toISOString() }, data: [{
+        index: 0, block_x: 1, block_y: -2, faction: hardcore ? 'Karui' : 'Maraketh',
+        relative_strength: 1, commanders: 0, flags: {}, adjacent_castle_indices: [],
+      }] });
+    }
     if (u.hostname === 'poe.ninja' && u.pathname.endsWith('/leagues')) {
       return json(['HC Early Access', 'HC Forbidden Rites', season, 'Standard', 'HC ' + season,
         ...(hc === 'absent' ? [] : ['Hardcore'])]);
@@ -294,6 +301,15 @@ ok(JSON.stringify(await read("hc-forbidden-rites", "price-history.json")) === JS
 const newHC = await read("hc-next-season", "price-history.json");
 ok(newHC.timestamps.length === 1 && newHC.series["Chaos Orb"][0] === 80,
   "the new season starts a separate timeline at its first real quote");
+
+await refresh("healthy", "Conquerors of Wraeclast");
+const maps = (await read("index.json")).leagues.filter((l) => l.files.castles);
+ok(maps.length === 2, "only the two Conquerors leagues publish a map");
+for (const l of maps) {
+  const map = await read(l.slug, l.files.castles);
+  ok(map.league === l.name && map.castles[0].faction === (l.name.startsWith("HC ") ? "Karui" : "Maraketh"),
+    "each castle file belongs to its own league");
+}
 
 if (fails) { console.log(`${fails} FAILURES`); process.exit(1); }
 console.log("PoE 2 reuse and failure handling passed.");
