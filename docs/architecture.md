@@ -370,12 +370,20 @@ Special runs can specify different requirements. The Xesht fight uses a
 Breachlord Sac. Expedition Logbooks provide uncertain access, so the guide
 omits them from the required item prices.
 
+Anomaly routes pair the unlocked map with its initial Atlas name, biome and
+unlock steps from the linked PoE 2 Wiki map page. Search covers both names
+and the biome. A shared gem ranks once in the item list. Filtering by farm
+selects the matching boss, guide and source. For example, Sacred Reservoir
+and the Trial of the Sekhemas each count Varashta’s Blessing and Zarokh’s
+Refrain in their own mechanic totals.
+
 The list ranks positive quotes by unit price in Exalted. Missing quotes stay
 searchable below the ranking. The best-per-farm filter keeps the highest
 matching reward per target after filtering. The detail panel uses the
 league’s stored 24-hour timeline and the selected currency.
 
-The farm overview compares three league-wide rankings before list filters.
+The farm overview shows up to five qualifying entries in each of three
+league-wide rankings before list filters.
 Jackpots take the highest quote per target. Mechanic totals count one of
 each priced reward across all routes, even mutually exclusive ones. They
 describe the catalogue, never the expected return from a run. The 10-Divine

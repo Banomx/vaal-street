@@ -15,6 +15,19 @@ function boss(id, how, rewards, options = {}) {
 }
 
 export const TARGETS = [
+  // Show the Atlas location first for gems that can also drop in Trials.
+  boss("derelict-mansion", "Follow the spinning wisps to a nearby map and activate the Draiocht Hengestone. Repeat wherever the wisps move until the mist clears, then defeat Varloch and Avelyne.",
+    { Lineage: ["Rigwald's Ferocity", "Ailith's Chimes", "Einhar's Beastrite"] },
+    { anomaly: "Mansion in the Mists", biome: "Swamp, Grass or Forest" }),
+  boss("sealed-vault", "Look for the blood storm. Activate the Vessel of Estazunti in a connected map to open the vault, then defeat Ytzara and Maztli.",
+    { Lineage: ["Atalui's Bloodletting", "Xibaqua's Rending", "Paquate's Pact", "Atziri's Allure"] },
+    { anomaly: "Estazunti’s Vault", biome: "Mountain" }),
+  boss("sacred-reservoir", "Follow the three tethers from the sandstorm. Activate a Temporal Tether in each linked map’s boss arena, then enter the reservoir and defeat Zahmir.",
+    { Lineage: ["Khatal's Rejuvenation", "Garukhan's Resolve", "Varashta's Blessing", "Zarokh's Refrain"] },
+    { anomaly: "Temporal Sandstorm", biome: "Desert" }),
+  boss("jade-isles", "Run maps beside the whirlpool until you find the Karui Beacon after completing a map. Activate it to reveal the islands, then defeat Manoki.",
+    { Lineage: ["Rakiata's Flow", "Kaom's Madness", "Tawhoa's Tending", "Tasalio's Rhythm"] },
+    { anomaly: "Eye of the Storm", biome: "Water" }),
   boss("zarokh", "Start a level 80+ Trial of the Sekhemas with The Last Flame on the altar. Defeat Zarokh without losing your single point of Honour. The relic is consumed on use.",
     { Unique: ["Temporalis"] },
     { condition: "No-hit · The Last Flame", requires: ["The Last Flame"], source: wiki("Temporalis") }),
@@ -119,14 +132,6 @@ export const TARGETS = [
     { Augment: ["Carved Majesty", "Carved Mischief", "Carved Cunning", "Carved Tenacity"], Lineage: ["Mórrigan's Insight", "Catha's Brilliance"] }),
   boss("king-in-mists", "Use An Audience with the King to fight the King in the Mists in the Crux of Nothingness.",
     { Unique: ["Pragmatism", "Ingenuity", "From Nothing"], Key: ["Ritualistic Reliquary Key"] }),
-  boss("derelict-mansion", "Look for the Derelict Mansion anomaly on the Atlas. Defeat Varloch and Avelyne together.",
-    { Lineage: ["Rigwald's Ferocity", "Ailith's Chimes", "Einhar's Beastrite"] }),
-  boss("sealed-vault", "Enter the Sealed Vault anomaly and defeat Ytzara and Maztli.",
-    { Lineage: ["Atalui's Bloodletting", "Xibaqua's Rending", "Paquate's Pact", "Atziri's Allure"] }),
-  boss("sacred-reservoir", "Find the Sacred Reservoir anomaly and defeat Zahmir. The encounter can also reward Varashta’s Blessing or Zarokh’s Refrain.",
-    { Lineage: ["Khatal's Rejuvenation", "Garukhan's Resolve"] }),
-  boss("jade-isles", "Find the Jade Isles anomaly on the Atlas and defeat Manoki.",
-    { Lineage: ["Rakiata's Flow", "Kaom's Madness", "Tawhoa's Tending", "Tasalio's Rhythm"] }),
 ];
 
 const GENERAL = {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fmtPrice } from "../bosses/bossProfit.js";
 import { leagueBosses } from "../finder/finder.js";
 import { formatPriceTimestamp } from "../pricing/priceTimeline.js";
-import { accessItems, dailyMove, farmLeaders, filterDrops, rankDrops } from "./jackpot.js";
+import { accessItems, dailyMove, dropRoutes, farmLeaders, filterDrops, rankDrops } from "./jackpot.js";
 import "./jackpot.css";
 
 const kinds = {
@@ -23,6 +23,17 @@ function ItemArt({ row }) {
   </span>;
 }
 
+function FarmTarget({ route }) {
+  if (route.general) return <span className="jd-target">{route.target}</span>;
+  if (route.anomaly) return <span className="jd-target">
+    {route.location}<em> · {route.biome}</em>
+    <small>{route.mechanic} · {route.anomaly}</small>
+  </span>;
+  return <span className="jd-target">{route.target}
+    <small>{route.mechanic}{route.condition && <em> · {route.condition}</em>}</small>
+  </span>;
+}
+
 function FarmOverview({ rows, prices, league, divineExalted, money, onPick, onMechanic, onOpenTab }) {
   const [view, setView] = useState("Jackpots");
   const { jackpots, pools, profit } = useMemo(() =>
@@ -34,7 +45,7 @@ function FarmOverview({ rows, prices, league, divineExalted, money, onPick, onMe
       label: "Jackpots", title: "Biggest jackpots", note: "Highest-priced item from each farm",
       entries: jackpots.map(({ row, thin }) => ({
         name: row.route.target, value: money(row.value), art: row, thin,
-        detail: [row.name, row.route.condition?.split(" · ")[0]].filter(Boolean).join(" · "),
+        detail: [row.name, row.route.anomaly ? row.route.location : row.route.condition?.split(" · ")[0]].filter(Boolean).join(" · "),
         action: () => onPick(row),
       })),
     },
@@ -51,12 +62,13 @@ function FarmOverview({ rows, prices, league, divineExalted, money, onPick, onMe
       label: "Net per kill", title: "Est. profit per kill", note: "Weighted drops minus entry costs",
       entries: profit.map(({ route, net, entry, manual, thin }) => ({
         name: route.target, value: "+" + money(net), thin,
-        detail: (route.condition || route.mechanic) + " · " + money(entry) + (manual ? " custom entry" : " entry"),
+        detail: (route.anomaly ? route.location : route.condition || route.mechanic) + " · " + money(entry) + (manual ? " custom entry" : " entry"),
         action: () => onOpenTab("bosses", route.bossId),
       })),
     },
   ];
-  return <section className="jd-overview" aria-label="League farm overview">
+  const boardRows = 1 + Math.max(...boards.map(board => board.entries.length));
+  return <section className="jd-overview" aria-label="League farm overview" style={{ "--jd-board-rows": boardRows }}>
     <div className="jd-views app-segmented">
       {boards.map(b => <button key={b.label} className={view === b.label ? "on" : ""} aria-pressed={view === b.label}
         onClick={() => setView(b.label)}>{b.label}</button>)}
@@ -81,7 +93,9 @@ function RewardDetails({ row, rows, prices, money, change, onOpenTab, onPick }) 
   const { route, quote, name, value } = row;
   const items = accessItems(route, prices);
   const total = items.length > 1 && items.every(i => i.value != null) ? items.reduce((sum, i) => sum + i.value, 0) : null;
-  const others = rows.filter(r => r.route === route && r.name !== name && r.value != null).slice(0, 3);
+  const routes = dropRoutes(rows);
+  const others = routes.filter(r => r.route === route && r.name !== name && r.value != null).slice(0, 3);
+  const alternate = routes.find(r => r.name === name && r.route !== route);
   const move = change == null ? null : (change * 100).toLocaleString(undefined, { maximumFractionDigits: 1, signDisplay: "exceptZero" }) + "%";
   const review = route.bossId && !route.requires && route.bossId !== "medved";
   return <aside className="jd-detail" aria-label={"Drop details for " + name}>
@@ -96,9 +110,20 @@ function RewardDetails({ row, rows, prices, money, change, onOpenTab, onPick }) 
     </div>
     <div className="jd-guide">
       <span className="jd-label">{route.general ? "General drop pool" : "Where to farm"}</span>
-      {!route.general && <><h4>{route.target}</h4>
+      {route.anomaly ? <>
+        <h4>{route.location}</h4>
+        <div className="jd-place">{route.target}</div>
+        <dl className="jd-atlas">
+          <dt>Atlas name</dt><dd>{route.anomaly}</dd>
+          <dt>Biome</dt><dd>{route.biome}</dd>
+          <dt>Waystone</dt><dd>Tier 6+</dd>
+        </dl>
+      </> : !route.general && <><h4>{route.target}</h4>
         <div className="jd-place">{route.mechanic} · {route.location}</div></>}
       <p>{route.how}</p>
+      {alternate && <button className="p2-text-link jd-alternate" onClick={() => onPick(alternate)}>
+        Also drops in {alternate.route.location} →
+      </button>}
       {items.length > 0 && <div className="jd-lines">
         <span className="jd-label">Required items{total != null && " · " + money(total) + " total"}</span>
         {items.map(i => <div key={i.item}><span>{i.qty > 1 && i.qty + " × "}{i.item}</span><b>{money(i.value)}</b></div>)}
@@ -110,7 +135,7 @@ function RewardDetails({ row, rows, prices, money, change, onOpenTab, onPick }) 
       <div className="jd-links">
         {value != null && <button className="p2-action" onClick={() => onOpenTab("prices", { name })}>Price history →</button>}
         {review && <button className="p2-action" onClick={() => onOpenTab("bosses", route.bossId)}>Boss profit →</button>}
-        <a href={row.source} target="_blank" rel="noopener noreferrer">Drop source ↗</a>
+        <a href={row.source} target="_blank" rel="noopener noreferrer">{route.anomaly ? "Map on PoE 2 Wiki" : "Drop source"} ↗</a>
       </div>
       <small>{value == null ? "No current price for this item in the selected league."
         : quote.listingCount > 0 ? quote.source + " · " + quote.listingCount.toLocaleString() + " listings. Rolls and variants can affect the sale price."
@@ -137,7 +162,7 @@ export default function JackpotDrops({ league, priceData, history, currency, rat
 
   const prices = priceData?.prices;
   const rows = useMemo(() => rankDrops(league, prices), [league, prices]);
-  const mechanics = [...new Set(rows.map(r => r.route.mechanic).filter(Boolean))].sort();
+  const mechanics = [...new Set(dropRoutes(rows).map(r => r.route.mechanic).filter(Boolean))].sort();
   const matches = filterDrops(rows, { general, kind, query, mechanic, bestOnly });
   const priced = matches.filter(r => r.value != null);
   const active = matches.find(r => r.name === selected) || (!inline && matches[0]);
@@ -151,7 +176,11 @@ export default function JackpotDrops({ league, priceData, history, currency, rat
     setSelected("");
   };
   const pick = r => {
-    if (!matches.includes(r)) reset();
+    if (!matches.includes(r)) {
+      reset();
+      // Keep the selected farm when opening a gem shared by two mechanics.
+      if (rows.find(item => item.name === r.name)?.alternates.length) setMechanic(r.route.mechanic);
+    }
     setSelected(r.name);
     requestAnimationFrame(() => {
       const selectedRow = document.getElementById("jd-selected");
@@ -194,7 +223,7 @@ export default function JackpotDrops({ league, priceData, history, currency, rat
       </div>
       <label className="jd-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-        <input type="search" aria-label="Search drops" value={query} placeholder={general ? "Search by item" : "Search item, boss or area"}
+        <input type="search" aria-label="Search drops" value={query} placeholder={general ? "Search by item" : "Search item, boss, map or biome"}
           onChange={e => { setSelected(""); setQuery(e.target.value); }} />
       </label>
       {!general && <select aria-label="Mechanic" value={mechanic} onChange={e => { setSelected(""); setMechanic(e.target.value); }}>
@@ -223,8 +252,7 @@ export default function JackpotDrops({ league, priceData, history, currency, rat
             <span className="jd-rank">{r.value == null ? "–" : i + 1}</span>
             <span className="jd-item"><ItemArt row={r} /><span><b>{r.name}</b>
               <small>{r.kind === "Lineage" ? "Lineage gem" : r.quote?.baseType || r.kind}</small></span></span>
-            <span className="jd-target">{r.route.target}{!general && <small>{r.route.mechanic}
-              {r.route.condition && <em> · {r.route.condition}</em>}</small>}</span>
+            <FarmTarget route={r.route} />
             <span className={"jd-value" + (r.value == null ? " jd-none" : "")}>{money(r.value)}</span>
           </button>
           {inline && r === active && details}

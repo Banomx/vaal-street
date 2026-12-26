@@ -28,6 +28,33 @@ assert.deepEqual(names({ bestOnly: true, kind: "Relic" }), ["The Last Flame"]);
 assert.ok(filterDrops(rows, { bestOnly: true }).every(r => r.value > 0), "unpriced drops cannot win a farm");
 assert.deepEqual(names({ kind: "Lineage" }), ["Silas' Hunger", "Rakiata's Flow"]);
 assert.deepEqual(names({ query: "JADE rakiata’s" }), ["Rakiata's Flow"]);
+const anomalyMaps = [
+  ["The Jade Isles", "Eye of the Storm", "Water", "Karui Beacon"],
+  ["Sacred Reservoir", "Temporal Sandstorm", "Desert", "Temporal Tether"],
+  ["Sealed Vault", "Estazunti's Vault", "Mountain", "Vessel of Estazunti"],
+  ["Derelict Mansion", "Mansion in the Mists", "Swamp", "Draiocht Hengestone"],
+];
+assert.equal(filterDrops(rows, { mechanic: "Anomaly" }).length, 15);
+for (const [location, anomaly, biome, unlock] of anomalyMaps) {
+  const boss = BOSSES.find(b => b.location === location);
+  const gems = boss.groups.find(g => g.id === "lineage").drops.map(d => d.item).sort();
+  for (const query of [location, anomaly, biome, unlock]) {
+    const matches = filterDrops(rows, { mechanic: "Anomaly", query });
+    assert.deepEqual(matches.map(r => r.name).sort(), gems, query);
+    assert.ok(matches.every(r => r.route.bossId === boss.id && r.source === boss.sourceUrl));
+  }
+}
+const shared = rankDrops(league, { "Varashta's Blessing": { exalted: 90 }, "Zarokh's Refrain": { exalted: 10 } });
+for (const mechanic of ["Anomaly", "Trials", ""]) {
+  const hits = filterDrops(shared, { mechanic }).filter(r => r.value != null);
+  assert.deepEqual(hits.map(r => r.name), ["Varashta's Blessing", "Zarokh's Refrain"]);
+  assert.ok(hits.every(r => r.route.bossId === (mechanic === "Trials" ? "zarokh" : "sacred-reservoir")));
+}
+assert.equal(filterDrops(shared, { query: "Sekhemas Varashta" })[0].route.bossId, "zarokh");
+assert.equal(filterDrops(shared, { query: "desert zarokh’s" })[0].route.bossId, "sacred-reservoir");
+assert.deepEqual(filterDrops(shared, { bestOnly: true }).map(r => r.name), ["Varashta's Blessing"]);
+assert.deepEqual(farmLeaders(shared, [], 0).pools.map(p => [p.mechanic, p.total, p.priced]).sort(),
+  [["Anomaly", 100, 2], ["Trials", 100, 2]]);
 assert.equal(filterDrops(rows, { query: "morrigan" })[0].name, "Mórrigan's Insight");
 assert.equal(find("Omen of Light").value, null);
 assert.equal(find("The Master's Reach").value, null);
@@ -50,23 +77,27 @@ const leaders = farmLeaders(rows, [
   fight("zarokh", 900, { entryUnknown: true }), fight("jade-isles", 16),
   fight("xesht", 800), fight("simulacrum", -1),
 ], 200);
-assert.deepEqual(leaders.jackpots.map(j => j.row.name), ["Temporalis", "Silas' Hunger", "Rakiata's Flow"]);
+assert.deepEqual(leaders.jackpots.map(j => j.row.name), ["Temporalis", "Silas' Hunger", "Rakiata's Flow", "Breachlord Sac"]);
 assert.deepEqual(leaders.pools.map(p => [p.mechanic, p.total, p.priced, p.big]),
-  [["Trials", 5000, 2, 2], [league, 1200, 1, 0], ["Anomaly", 800, 1, 0]]);
+  [["Trials", 5000, 2, 2], [league, 1200, 1, 0], ["Anomaly", 800, 1, 0], ["Breach", 6, 1, 0]]);
 assert.deepEqual(leaders.profit.map(p => p.route.bossId), ["jade-isles"]);
 const bossRows = rankDrops(league, {
   "Uul-Netol's Embrace": { exalted: 960, thin: true }, "Tul's Stillness": { exalted: 50 },
   "Raven-Touched Shard": { exalted: 400 }, "Omen of Light": { exalted: 600 },
   Voices: { exalted: 800 }, "The Master's Reach": { exalted: 100 }, Pragmatism: { exalted: 120 },
+  "The Adorned": { exalted: 220 }, "Rakiata's Flow": { exalted: 45 }, "Uhtred's Rite": { exalted: 90 },
 });
 const comparison = farmLeaders(bossRows, [
   fight("simulacrum", -100), fight("xesht", 75, { missing: [{}] }), fight("kulemak-full", 22),
   fight("king-in-mists", 150), fight("raven-trickster", 41),
+  fight("trialmaster", 17), fight("jade-isles", 38), fight("uhtred", 5),
 ], 0);
-assert.deepEqual(comparison.pools.map(p => p.mechanic), ["Delirium", "Breach", "Abyss"]);
+assert.deepEqual(comparison.jackpots.map(j => j.row.name),
+  ["Uul-Netol's Embrace", "Voices", "Omen of Light", "Raven-Touched Shard", "The Adorned"]);
+assert.deepEqual(comparison.pools.map(p => p.mechanic), ["Delirium", "Breach", "Abyss", "Trials", "Ritual"]);
 assert.equal(comparison.jackpots[0].thin, true);
 assert.equal(comparison.pools[1].thin, 1);
-assert.deepEqual(comparison.profit.map(p => p.net), [150, 41, 22]);
+assert.deepEqual(comparison.profit.map(p => p.net), [150, 41, 38, 22, 17]);
 assert.deepEqual(farmLeaders(rankDrops("Hardcore"), [], 0), { jackpots: [], pools: [], profit: [] });
 
 const now = "2026-12-25T18:00:00Z";
