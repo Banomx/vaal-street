@@ -169,6 +169,7 @@ export function exchangeToPrices(payload, marketFamily = null) {
       type: item?.category || item?.type || null,
       itemClass: normalizeItemClass(item?.itemClass || item?.category || item?.type),
       marketFamily,
+      ...(typeof item?.image === "string" && item.image.startsWith("https://assets.poe.ninja/poe2/items/") ? { icon: item.image } : {}),
       ...(Number.isFinite(volume) && volume > 0 ? { volumeExalted: volume * toExalted } : {}),
       ...(line.maxVolumeCurrency ? { maxVolumeCurrency: String(line.maxVolumeCurrency) } : {}),
       ...(Number.isFinite(maxVolumeRate) && maxVolumeRate > 0 ? { maxVolumeRate } : {}),

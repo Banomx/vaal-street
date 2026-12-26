@@ -103,7 +103,7 @@ export const BOSSES = [
   },
   {
     id: "raven-trickster", name: "Tangmazu, the Raven Trickster", group: "Pinnacle", groupTags: ["Delirium"],
-    location: "The Withered Hollow", sourceUrl: "https://www.poe2wiki.net/wiki/The_Raven_Trickster",
+    location: "The Withered Willow", sourceUrl: "https://www.poe2wiki.net/wiki/The_Raven_Trickster",
     rateSummary: "poe2wiki community sample", entry: entry(["Raven's Reflection"]),
     groups: [
       pool("unique", "One guaranteed unique", [
@@ -270,7 +270,7 @@ export const BOSSES = [
   {
     id: "xesht", name: "Xesht, We That Are One", group: "Breach", location: "The Twisted Domain",
     sourceUrl: "https://www.poe2wiki.net/wiki/Xesht,_We_That_Are_One", rateSummary: "supplied wiki n=143",
-    entry: entry(["Breachstone"]),
+    entry: entry(["Breachlord Sac"]),
     groups: [
       pool("unique", "One guaranteed unique", [
         drop("Beyond Reach", .295), drop("Xoph's Blood", .14), drop("The Pandemonius", .105),

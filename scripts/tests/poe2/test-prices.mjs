@@ -6,11 +6,12 @@ import { buildTabletFamilies, sortTabletRows, tabletFamily, tabletFamilyTimeline
 
 const exchange = exchangeToPrices({
   core: { primary: "divine", rates: { exalted: 400 } },
-  items: [{ id: "x", name: "Breach Splinter" }],
+  items: [{ id: "x", name: "Breach Splinter", image: "https://assets.poe.ninja/poe2/items/fragment/splinter.webp" }],
   lines: [{ id: "x", primaryValue: .25, count: 9 }],
 });
 assert.equal(exchange.divineExalted, 400);
 assert.equal(exchange.prices["Breach Splinter"].exalted, 100);
+assert.equal(exchange.prices["Breach Splinter"].icon, "https://assets.poe.ninja/poe2/items/fragment/splinter.webp");
 assert.equal(exchange.prices["Breach Splinter"].itemId, "x", "normalized quotes retain a stable source id for future features");
 
 const stash = stashToPrices({

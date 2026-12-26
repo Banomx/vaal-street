@@ -319,6 +319,7 @@ src/
       features/overview/       PoE 2 landing briefing and feature registry
       features/castles/        Conquerors of Wraeclast map, filters and connections
       features/bosses/         PoE 2 boss UI, EV model and curated rates
+      features/jackpot/        targetable drop sources and league price ranking
       features/farms/          tablet indices and per-map cost plans
       features/ledger/         saved sessions, strategy totals and loot repricing
       features/finder/         cross-feature ranking and profit charts
@@ -359,6 +360,30 @@ Ranked actions target encounters, item histories, exchange markets or farm cards
 Overview also shows up to three watchlist hits from the current snapshot and
 the league's combined net per hour. Boss profit defaults to net per kill,
 ranks unknown net last and can filter to encounters with complete prices.
+
+PoE 2 Jackpot Drops joins the curated routes in `features/jackpot/dropSources.js`
+to the selected league’s `prices.json` by exact item name. Check the linked
+source and access conditions when adding a reward. Separate challenge runs
+from ordinary kills and keep global drops in their own pool. Boss routes reuse
+the encounter ID, location and access items from `features/bosses/bossData.js`.
+Special runs can specify different requirements. The Xesht fight uses a
+Breachlord Sac. Expedition Logbooks provide uncertain access, so the guide
+omits them from the required item prices.
+
+The list ranks positive quotes by unit price in Exalted. Missing quotes stay
+searchable below the ranking. The best-per-farm filter keeps the highest
+matching reward per target after filtering. The detail panel uses the
+league’s stored 24-hour timeline and the selected currency.
+
+The farm overview compares three league-wide rankings before list filters.
+Jackpots take the highest quote per target. Mechanic totals count one of
+each priced reward across all routes, even mutually exclusive ones. They
+describe the catalogue, never the expected return from a run. The 10-Divine
+threshold stays fixed when the display currency changes. Estimated net per
+kill uses `leagueBosses` from Profit finder with the player’s Boss profit
+settings. Only matching encounters with priced entry, complete drop quotes
+and positive net qualify. A dagger flags low-confidence prices, stash items
+with fewer than three listings and Scout prices without a quantity.
 
 PoE 2 `features/ledger/` prices player-entered quantities from the league's
 validated price map. Net equals total loot value minus total session cost in
